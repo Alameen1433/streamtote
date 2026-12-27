@@ -71,6 +71,112 @@ async function main(){
       if (list.segments[0].url !== root + 'media/index0.ts') throw Error('Incorrect redirect base');
     }, root);
     await check.close();
+    const openPopup = async () => {
+      await page.bringToFront();
+      const opened = ctx.waitForEvent('page');
+      await worker.evaluate(()=>chrome.tabs.create({url:'popup/popup.html',active:false}));
+      const popup = await opened;
+      await popup.locator('#site').waitFor();
+      return popup;
+    };
+    const options = await ctx.newPage();
+    await options.goto(new URL('/settings/settings.html',worker.url()).href);
+    await options.locator('#domain').fill('https://127.0.0.1/path');
+    await options.locator('#add button').click();
+    await options.locator('.rule').waitFor();
+    if (process.env.SCREENSHOTS) await options.screenshot({path:'/tmp/mg-settings.png'});
+    await options.setViewportSize({width:360,height:720});
+    for (const link of await options.locator('nav a').all()) {
+      await link.click();
+      assert(await options.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.reload();
+    await page.waitForTimeout(600);
+    let popup = await openPopup();
+    assert.equal(await popup.locator('#mode').inputValue(),'manual');
+    assert.equal(await popup.locator('li').count(),0);
+    if (process.env.SCREENSHOTS) await popup.screenshot({path:'/tmp/mg-manual.png',clip:{x:0,y:0,width:380,height:220}});
+    await popup.locator('[data-duration=five]').click();
+    await popup.getByText('direct.webm').waitFor();
+    await popup.locator('#current').click();
+    await popup.getByText('direct.webm').waitFor();
+    await popup.locator('#all').click();
+    const src = page.frames()[1];
+    await src.evaluate(()=>fetch('direct.mp4'));
+    await popup.getByText('direct.mp4').waitFor();
+    const second = await ctx.newPage();
+    await second.goto(root);
+    const secondId = await worker.evaluate(async ()=>(await chrome.tabs.query({active:true}))[0].id);
+    const other = await options.evaluate(tabId=>chrome.runtime.sendMessage({type:'getTab',tabId}),secondId);
+    assert(!other.enabled && !Object.keys(other.items).length);
+    await second.close();
+    await popup.locator('[data-duration=stop]').click();
+    await popup.locator('[data-duration=tab]').waitFor();
+    await src.evaluate(()=>fetch('other.m4v'));
+    await popup.waitForTimeout(1100);
+    assert.equal(await popup.getByText('other.m4v').count(),0);
+    await popup.locator('[data-duration=tab]').click();
+    await popup.locator('[data-duration=stop]').waitFor();
+    await popup.getByText('direct.mp4').locator('../..').getByText('Pin').click();
+    await popup.getByText('Unpin').waitFor();
+    await options.locator('a[href="#detection"]').click();
+    await options.locator('#limit').fill('2');
+    await options.locator('#limit').press('Tab');
+    await options.waitForFunction(async ()=>(await chrome.storage.local.get('settings')).settings.limit===2);
+    await src.evaluate(()=>Promise.all(['one.m4v','two.m4v','three.m4v'].map(name=>fetch(name))));
+    await popup.waitForTimeout(1100);
+    assert.equal(await popup.locator('li:has(.file)').count(),3);
+    assert.equal(await popup.getByText('Unpin').count(),1);
+    // Simulate six minutes of inactivity without changing the browser clock.
+    const activeId = await worker.evaluate(async root => (await chrome.tabs.query({})).find(t => t.url === root).id, root);
+    await worker.evaluate(()=>{ globalThis.originalNow = Date.now; Date.now = () => originalNow()+360000; });
+    try {
+      const expired = await options.evaluate(tabId=>chrome.runtime.sendMessage({type:'getTab',tabId}),activeId);
+      assert.equal(Object.keys(expired.items).length,1);
+      assert(Object.values(expired.items)[0].pinned);
+    } finally {
+      await worker.evaluate(()=>{ Date.now = originalNow; delete globalThis.originalNow; });
+    }
+    await popup.locator('#mode').selectOption('blocked');
+    await popup.getByText('Detection is blocked on this site.').waitFor();
+    assert.equal(await popup.locator('li').count(),0);
+    await popup.close();
+    await page.reload();
+    await page.waitForTimeout(600);
+    popup = await openPopup();
+    assert.equal(await popup.locator('li').count(),0);
+    await popup.close();
+    await options.locator('#limit').fill('50');
+    await options.locator('#limit').press('Tab');
+    await options.locator('#prioritize').uncheck();
+    await options.locator('a[href="#sites"]').click();
+    await options.locator('.rule button').click();
+    await options.locator('.rule').waitFor({state:'detached'});
+    await page.reload();
+    await page.waitForTimeout(800);
+    popup = await openPopup();
+    await popup.locator('li:has(.dash)').first().waitFor();
+    assert.equal(await popup.locator('li:has(.file) ~ li:has(.dash)').count(),0);
+    await popup.close();
+    await options.locator('a[href="#detection"]').click();
+    await options.locator('#prioritize').check();
+    await options.waitForFunction(async ()=>(await chrome.storage.local.get('settings')).settings.prioritize);
+    await options.locator('#minSize').fill('500');
+    await options.locator('#minSize').press('Tab');
+    await options.waitForFunction(async ()=>(await chrome.storage.local.get('settings')).settings.minSize===500);
+    await page.reload();
+    await page.waitForTimeout(800);
+    popup = await openPopup();
+    assert.equal(await popup.locator('li:has(.file)').count(),0);
+    await popup.close();
+    await options.locator('#minSize').fill('64');
+    await options.locator('#minSize').press('Tab');
+    await options.waitForFunction(async ()=>(await chrome.storage.local.get('settings')).settings.minSize===64);
+    await options.close();
+    await page.reload();
+    await page.waitForTimeout(800);
+    console.log('Site mode, tab isolation, rescan, pin, cap and ordering checks OK');
+
     for (const mode of ['download','watch']) for (const file of ['index.m3u8','split.m3u8','movie.mpd','direct.mp4','direct.webm']) {
       await page.bringToFront();
       const opened = ctx.waitForEvent('page');
@@ -82,7 +188,8 @@ async function main(){
       await popup.locator('li').filter({hasText:'movie.mpd'}).locator('select').waitFor();
       assert.equal(await popup.getByText(/bbb_30fps|audio-00001/).count(),0);
       assert.equal(await row('episode_19.m4v').count(),1);
-      assert.equal(await popup.locator('li:has(.file) ~ li:has(.dash)').count(),0);
+      assert.equal(await popup.locator('li .name').first().innerText(),'direct.webm');
+      if (process.env.SCREENSHOTS && file === 'index.m3u8') await popup.screenshot({path:'/tmp/mg-found.png',clip:{x:0,y:0,width:380,height:560}});
       const stream = !file.startsWith('direct');
       let player;
       if (mode === 'watch') {
