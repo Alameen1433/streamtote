@@ -3,13 +3,14 @@
 // (the fallback for players whose real source is a blob: URL).
 (() => {
   let enabled = false;
+  const api = globalThis.browser ?? globalThis.chrome;
   let nextId = 1;
   let lastReport = '';
   const recorders = new Map(); // element id -> { rec, chunks, started }
 
   window.addEventListener('message', e => {
     if (enabled && e.source === window && e.data && e.data.__mediaGrabber === 'eme') {
-      chrome.runtime.sendMessage({ type: 'drm', keySystem: e.data.keySystem }).catch(() => {});
+      api.runtime.sendMessage({ type: 'drm', keySystem: e.data.keySystem }).catch(() => {});
       scheduleScan();
     }
   });
@@ -70,7 +71,7 @@
     const json = JSON.stringify(list);
     if (json === lastReport) return;
     lastReport = json;
-    chrome.runtime.sendMessage({ type: 'elements', list }).catch(() => {});
+    api.runtime.sendMessage({ type: 'elements', list }).catch(() => {});
   }
 
   let scanTimer = null;
@@ -97,7 +98,7 @@
     scan();
   }
   let initialized = false;
-  chrome.runtime.sendMessage({ type: 'detectionStatus' }).then(result => {
+  api.runtime.sendMessage({ type: 'detectionStatus' }).then(result => {
     if (!initialized) setDetection(result.enabled);
   }).catch(() => {});
 
@@ -164,7 +165,7 @@
     return { ok: true };
   }
 
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.type === 'detection') {
       initialized = true;
       setDetection(msg.enabled);

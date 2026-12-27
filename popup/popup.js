@@ -1,3 +1,4 @@
+import { api } from '../lib/api.js';
 import { qualityIndex } from '../lib/settings.js';
 import { mediaJob, watch, download } from '../lib/actions.js';
 import { fetchDash } from '../lib/dash.js';
@@ -6,7 +7,7 @@ import {
   h, formatBytes, formatDuration, formatBitrate, fileNameFromUrl, extFromUrl,
 } from '../lib/util.js';
 
-const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+const [tab] = await api.tabs.query({ active: true, currentWindow: true });
 const listEl = document.getElementById('list');
 const bannerEl = document.getElementById('banner');
 
@@ -17,9 +18,9 @@ let lastSig = '';
 const $ = id => document.getElementById(id);
 let currentOnly = false;
 const previews = new Map();
-$('settings').onclick = () => chrome.runtime.openOptionsPage();
+$('settings').onclick = () => api.runtime.openOptionsPage();
 async function command(type, args = {}) {
-  const result = await chrome.runtime.sendMessage({ type, tabId: tab.id, ...args });
+  const result = await api.runtime.sendMessage({ type, tabId: tab.id, ...args });
   if (result?.error) showBanner(result.error, 'error');
   await refresh(true);
 }
@@ -61,7 +62,7 @@ function preview(el) {
     onload: () => { img.hidden = false; } });
   if (!previews.has(key)) {
     if (previews.size >= 50) previews.delete(previews.keys().next().value);
-    previews.set(key, chrome.tabs.sendMessage(tab.id, { type: 'preview', id: el.id },
+    previews.set(key, api.tabs.sendMessage(tab.id, { type: 'preview', id: el.id },
       { frameId: el.frameId }).then(r => r?.image).catch(() => null));
   }
   previews.get(key).then(frame => {
@@ -73,7 +74,7 @@ function preview(el) {
 
 
 document.getElementById('clear').addEventListener('click', async () => {
-  await chrome.runtime.sendMessage({ type: 'clear', tabId: tab.id });
+  await api.runtime.sendMessage({ type: 'clear', tabId: tab.id });
   previews.clear();
   analysis.clear();
   selected.clear();
@@ -81,7 +82,7 @@ document.getElementById('clear').addEventListener('click', async () => {
 });
 
 async function prepare(url, referer) {
-  const result = await chrome.runtime.sendMessage({ type: 'prepare', url, referer: referer || tab.url });
+  const result = await api.runtime.sendMessage({ type: 'prepare', url, referer: referer || tab.url });
   if (result.error) throw new Error(result.error);
 }
 
@@ -155,7 +156,7 @@ async function launch(item, action) {
 
 async function record(el, action) {
   try {
-    const r = await chrome.tabs.sendMessage(tab.id, { type: 'record', action, id: el.id }, { frameId: el.frameId });
+    const r = await api.tabs.sendMessage(tab.id, { type: 'record', action, id: el.id }, { frameId: el.frameId });
     if (r && r.error) showBanner(r.error, 'error');
   } catch (e) {
     showBanner(`Couldn't reach the page: ${e.message}`, 'error');
@@ -322,7 +323,7 @@ function render() {
 }
 
 async function refresh(force = false) {
-  state = await chrome.runtime.sendMessage({ type: 'getTab', tabId: tab.id });
+  state = await api.runtime.sendMessage({ type: 'getTab', tabId: tab.id });
   if (state.error) return showBanner(state.error, 'error');
   for (const url of analysis.keys()) if (!state.items[url]) {
     analysis.delete(url);

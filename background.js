@@ -1,3 +1,4 @@
+import { api } from './lib/api.js';
 import { defaults, readSettings, hostname, modeFor } from './lib/settings.js';
 // Service worker: watches network traffic for media, keeps a per-tab list,
 // and sets Referer/Origin headers for the extension's own fetches so that
@@ -8,7 +9,7 @@ const SEGMENT_EXT = /\.(ts|m4s|cmfv|cmfa|m4f|m4i)(?:$|[?#])/i;
 let tabs = {};
 let settings;
 const ready = Promise.all([
-  chrome.storage.session.get('tabs'), readSettings(), chrome.tabs.query({}),
+  api.storage.session.get('tabs'), readSettings(), api.tabs.query({}),
 ]).then(([session, prefs, open]) => {
   settings = prefs;
   for (const tab of open) {
@@ -17,7 +18,7 @@ const ready = Promise.all([
     const saved = session.tabs?.[tab.id];
     tabs[tab.id] = saved?.host === host ? saved : fresh(host);
   }
-  chrome.alarms.create('prune', { periodInMinutes: 1 });
+  api.alarms.create('prune', { periodInMinutes: 1 });
 });
 
 let saveTimer;
@@ -25,7 +26,7 @@ function save() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    chrome.storage.session.set({ tabs });
+    api.storage.session.set({ tabs });
   }, 200);
 }
 
@@ -41,12 +42,12 @@ function enabled(t) {
 function updateBadge(tabId) {
   const t = tabs[tabId];
   const n = Object.keys(t?.items || {}).length;
-  chrome.action.setBadgeBackgroundColor({ tabId, color: t?.drm ? '#b3261e' : '#1a73e8' }).catch(() => {});
-  chrome.action.setBadgeText({ tabId, text: n ? String(n) : '' }).catch(() => {});
+  api.action.setBadgeBackgroundColor({ tabId, color: t?.drm ? '#b3261e' : '#1a73e8' }).catch(() => {});
+  api.action.setBadgeText({ tabId, text: n ? String(n) : '' }).catch(() => {});
 }
 
 function syncPage(id) {
-  chrome.tabs.sendMessage(Number(id), { type: 'detection', enabled: enabled(tabs[id]) }).catch(() => {});
+  api.tabs.sendMessage(Number(id), { type: 'detection', enabled: enabled(tabs[id]) }).catch(() => {});
 }
 
 function allowed(item) {
@@ -164,7 +165,7 @@ function reportElements(id, sender, list) {
   save();
 }
 
-chrome.alarms.onAlarm.addListener(alarm => {
+api.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'prune') ready.then(() => Object.keys(tabs).forEach(prune));
 });
 
@@ -176,12 +177,12 @@ async function changeSettings(msg) {
   } else if (msg.key !== 'rules' && Object.hasOwn(defaults, msg.key)) {
     next[msg.key] = msg.value;
   }
-  await chrome.storage.local.set({ settings: next });
+  await api.storage.local.set({ settings: next });
   const old = settings;
   settings = next;
   if (old.resume && !next.resume) {
-    const all = await chrome.storage.local.get(null);
-    await chrome.storage.local.remove(Object.keys(all).filter(key => key.startsWith('position-')));
+    const all = await api.storage.local.get(null);
+    await api.storage.local.remove(Object.keys(all).filter(key => key.startsWith('position-')));
   }
   for (const [id,t] of Object.entries(tabs)) {
     const mode = modeFor(t.host, next);
@@ -204,12 +205,14 @@ async function changeSettings(msg) {
   save();
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
+api.runtime.onInstalled.addListener(() => {
+  const create = () => api.contextMenus.create({
     id: 'detect-video', title: 'Detect this video', contexts: ['video'], documentUrlPatterns: ['http://*/*','https://*/*'],
-  }));
+  });
+  if (globalThis.browser) api.contextMenus.removeAll().then(create);
+  else api.contextMenus.removeAll(create);
 });
-chrome.contextMenus.onClicked.addListener((info, tab) => ready.then(() => {
+api.contextMenus.onClicked.addListener((info, tab) => ready.then(() => {
   const t = tabs[tab.id];
   if (!t || modeFor(t.host, settings) === 'blocked' || info.menuItemId !== 'detect-video') return;
   if (/^https?:/i.test(info.srcUrl)) {
@@ -252,7 +255,7 @@ function totalSize(details) {
 }
 
 // ---- network watching (listeners registered synchronously) ---------------
-chrome.webRequest.onBeforeRequest.addListener(
+api.webRequest.onBeforeRequest.addListener(
   d => { if (d.tabId >= 0) ready.then(() => {
     const host = hostname(d.url);
     const old = tabs[d.tabId];
@@ -263,10 +266,11 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ['<all_urls>'], types: ['main_frame'] }
 );
 
-chrome.webRequest.onHeadersReceived.addListener(
+api.webRequest.onHeadersReceived.addListener(
   details => {
     if (details.tabId < 0) return;
-    if (details.initiator && details.initiator.startsWith('chrome-extension://')) return;
+    const source = details.initiator || details.documentUrl || details.originUrl || '';
+    if (/^(chrome|moz)-extension:/.test(source)) return;
     if (details.statusCode !== 304 && (details.statusCode < 200 || details.statusCode >= 300)) return;
     const ct = header(details.responseHeaders || [], 'content-type');
     const kind = classify(details.url, ct);
@@ -279,7 +283,7 @@ chrome.webRequest.onHeadersReceived.addListener(
       kind,
       mime: ct.split(';')[0],
       size,
-      pageUrl: /^https?:/.test(details.initiator) ? details.initiator + '/' : '',
+      pageUrl: /^https?:/.test(source) ? new URL(source).origin + '/' : '',
       source: 'network',
     }));
   },
@@ -287,12 +291,12 @@ chrome.webRequest.onHeadersReceived.addListener(
   ['responseHeaders']
 );
 
-chrome.tabs.onRemoved.addListener(tabId => ready.then(async () => {
+api.tabs.onRemoved.addListener(tabId => ready.then(async () => {
   delete tabs[tabId];
   save();
   const key = 'media-tab-' + tabId;
-  const id = (await chrome.storage.session.get(key))[key];
-  if (id) await chrome.storage.session.remove([key, id]);
+  const id = (await api.storage.session.get(key))[key];
+  if (id) await api.storage.session.remove([key, id]);
 }));
 
 // ---- Referer/Origin for our own requests --------------------------------
@@ -309,7 +313,7 @@ async function prepareHeaders(url, referer) {
     origin = new URL(referer).origin;
   } catch { return; }
   const id = ruleId(host);
-  await chrome.declarativeNetRequest.updateSessionRules({
+  await api.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [id],
     addRules: [{
       id,
@@ -323,7 +327,7 @@ async function prepareHeaders(url, referer) {
       },
       condition: {
         requestDomains: [host],
-        initiatorDomains: [chrome.runtime.id],
+        initiatorDomains: [new URL(api.runtime.getURL('/')).hostname],
         resourceTypes: ['xmlhttprequest', 'media', 'other'],
       },
     }],
@@ -332,10 +336,10 @@ async function prepareHeaders(url, referer) {
 
 // ---- messages -----------------------------------------------------------
 let changes = Promise.resolve();
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     await ready;
-    const internal = sender.url?.startsWith(chrome.runtime.getURL(''));
+    const internal = sender.url?.startsWith(api.runtime.getURL(''));
     const tabId = internal ? msg.tabId : sender.tab?.id;
     if (!internal) {
       if (!sender.tab || !['elements','drm','detectionStatus'].includes(msg.type)) return {};
@@ -359,7 +363,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await changes;
       return {};
     }
-    if (!tabs[tabId]) tabs[tabId] = fresh(hostname((await chrome.tabs.get(tabId)).url || ''));
+    if (!tabs[tabId]) tabs[tabId] = fresh(hostname((await api.tabs.get(tabId)).url || ''));
     const t = tabs[tabId];
     const mode = modeFor(t.host, settings);
     prune(tabId);

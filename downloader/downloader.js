@@ -1,3 +1,4 @@
+import { api } from '../lib/api.js';
 import { RequestGate } from '../lib/rate-limit.js';
 import { readSettings } from '../lib/settings.js';
 import { fetchDash } from '../lib/dash.js';
@@ -7,7 +8,7 @@ import { formatBytes, formatDuration, safeName } from '../lib/util.js';
 
 const $ = id => document.getElementById(id);
 const jobId = location.hash.slice(1);
-const job = (await chrome.storage.session.get(jobId))[jobId];
+const job = (await api.storage.session.get(jobId))[jobId];
 
 const ui = {
   title: $('title'), threads: $('threads'), format: $('format'),
@@ -45,7 +46,7 @@ function setRunning(on) {
 }
 
 async function prepareUrl(url) {
-  const result = await chrome.runtime.sendMessage({ type: 'prepare', url, referer: job.pageUrl });
+  const result = await api.runtime.sendMessage({ type: 'prepare', url, referer: job.pageUrl });
   if (result.error) throw new Error(result.error);
 }
 
@@ -55,7 +56,7 @@ async function saveFile(parts, mime, filename) {
   ui.stop.disabled = ui.cancel.disabled = true;
   let onChanged;
   try {
-    const id = await chrome.downloads.download({ url, filename, conflictAction: 'uniquify' });
+    const id = await api.downloads.download({ url, filename, conflictAction: 'uniquify' });
     await new Promise((resolve, reject) => {
       function check(state, error) {
         if (state === 'complete') resolve();
@@ -64,16 +65,16 @@ async function saveFile(parts, mime, filename) {
       onChanged = d => {
         if (d.id === id) check(d.state?.current, d.error?.current);
       };
-      chrome.downloads.onChanged.addListener(onChanged);
+      api.downloads.onChanged.addListener(onChanged);
       // A small download may already be complete before listener registration.
-      chrome.downloads.search({ id }).then(([file]) => {
+      api.downloads.search({ id }).then(([file]) => {
         if (!file) reject(new Error('Download removed'));
         else check(file.state, file.error);
       }, reject);
     });
     return blob.size;
   } finally {
-    if (onChanged) chrome.downloads.onChanged.removeListener(onChanged);
+    if (onChanged) api.downloads.onChanged.removeListener(onChanged);
     URL.revokeObjectURL(url);
   }
 }

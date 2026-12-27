@@ -1,3 +1,4 @@
+import { api } from '../lib/api.js';
 import { readSettings, hostname } from '../lib/settings.js';
 import { h } from '../lib/util.js';
 
@@ -8,7 +9,7 @@ let settings = await readSettings();
 let timer;
 
 async function save(change) {
-  const result = await chrome.runtime.sendMessage({ type: 'settings', ...change });
+  const result = await api.runtime.sendMessage({ type: 'settings', ...change });
   $('#status').textContent = result.error || 'Saved locally';
   clearTimeout(timer);
   timer = setTimeout(() => { $('#status').textContent = ''; }, 2300);
@@ -95,7 +96,7 @@ $('#add').onsubmit = async e => {
   await save({ host, mode: $('#newMode').value });
   input.value = '';
 };
-chrome.storage.local.onChanged.addListener(changes => {
+api.storage.local.onChanged.addListener(changes => {
   if (changes.settings) { settings = changes.settings.newValue; draw(); }
 });
 function navigate() {

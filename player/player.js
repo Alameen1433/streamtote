@@ -1,3 +1,4 @@
+import { api } from '../lib/api.js';
 import { RequestGate } from '../lib/rate-limit.js';
 import { readSettings, qualityIndex } from '../lib/settings.js';
 import { download } from '../lib/actions.js';
@@ -7,14 +8,14 @@ const $ = selector => document.querySelector(selector);
 const video = $('video');
 const prefs = await readSettings();
 const id = location.hash.slice(1);
-const job = id.startsWith('player-') && (await chrome.storage.session.get(id))[id];
+const job = id.startsWith('player-') && (await api.storage.session.get(id))[id];
 const prepared = new Map();
 
 async function prepare(url) {
   const { origin, protocol } = new URL(url);
   if (!['http:', 'https:'].includes(protocol)) throw Error('Unsupported media URL');
   if (!prepared.has(origin)) {
-    prepared.set(origin, chrome.runtime.sendMessage({
+    prepared.set(origin, api.runtime.sendMessage({
       type: 'prepare', url, referer: job.pageUrl,
     }).then(result => {
       if (result.error) throw Error(result.error);
@@ -25,13 +26,13 @@ async function prepare(url) {
 
 // Keep a bounded watch history locally without storing source URLs or tokens.
 async function resumePosition() {
-  if (!prefs.resume || chrome.extension.inIncognitoContext) return null;
-  chrome.storage.local.onChanged.addListener(changes => {
+  if (!prefs.resume || api.extension.inIncognitoContext) return null;
+  api.storage.local.onChanged.addListener(changes => {
     if (changes.settings) prefs.resume = changes.settings.newValue.resume;
   });
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(job.url));
   const key = 'position-' + Array.from(new Uint8Array(digest)).join('-');
-  const storage = chrome.storage.local;
+  const storage = api.storage.local;
   const history = await storage.get(null);
   const keys = Object.keys(history).filter(k => k.startsWith('position-') && k !== key);
   if (keys.length >= 100) {
@@ -142,7 +143,7 @@ async function start() {
     }
   };
   if (prefs.pause) video.addEventListener('playing', () => {
-    chrome.tabs.sendMessage(job.sourceTab, { type: 'pauseSource', url: job.url },
+    api.tabs.sendMessage(job.sourceTab, { type: 'pauseSource', url: job.url },
       { frameId: job.frameId ?? 0 }).catch(() => {});
   }, { once: true });
   video.addEventListener('play', () => document.body.classList.add('playing'));
