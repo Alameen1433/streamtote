@@ -1,3 +1,4 @@
+import { qualityIndex } from '../lib/settings.js';
 import { mediaJob, watch, download } from '../lib/actions.js';
 import { fetchDash } from '../lib/dash.js';
 import { fetchPlaylist } from '../lib/hls.js';
@@ -13,9 +14,67 @@ const analysis = new Map();   // url -> {status:'loading'|'ok'|'error', pl?, err
 const selected = new Map();   // master url -> variant index
 let state = { items: {}, elements: {}, drm: null };
 let lastSig = '';
+const $ = id => document.getElementById(id);
+let currentOnly = false;
+const previews = new Map();
+$('settings').onclick = () => chrome.runtime.openOptionsPage();
+async function command(type, args = {}) {
+  const result = await chrome.runtime.sendMessage({ type, tabId: tab.id, ...args });
+  if (result?.error) showBanner(result.error, 'error');
+  await refresh(true);
+}
+$('mode').onchange = e => command('settings', { host: state.host, mode: e.target.value });
+for (const button of document.querySelectorAll('[data-duration]')) {
+  button.onclick = () => command('temporary', { duration: button.dataset.duration });
+}
+for (const id of ['all', 'current']) {
+  $(id).onclick = () => { currentOnly = id === 'current'; render(); };
+}
+
+function siteControls() {
+  $('site').hidden = false;
+  $('host').textContent = state.host;
+  $('mode').options[0].text = 'Default · ' + state.inherited;
+  $('mode').value = state.rule;
+  const manual = state.mode === 'manual';
+  const blocked = state.mode === 'blocked';
+  const left = Math.max(1, Math.ceil((state.until - Date.now()) / 60000));
+  $('notice').textContent = blocked ? 'Detection is blocked on this site.' :
+    !manual ? '' : state.enabled ?
+      (state.until < 0 ? 'Detecting on this tab until you pause or leave this site.' :
+       'Detecting on this tab for up to ' + left + ' more min. Replay the video if needed.') :
+      'Detection paused. Right-click a direct video to detect it, or enable this tab and replay the video.';
+  $('temporary').hidden = !manual;
+  for (const button of document.querySelectorAll('[data-duration]')) {
+    button.hidden = (button.dataset.duration === 'stop') !== state.enabled;
+  }
+  $('clear').disabled = !Object.keys(state.items).length;
+  $('filter').hidden = blocked || (!state.enabled && !Object.keys(state.items).length);
+  $('all').setAttribute('aria-pressed', !currentOnly);
+  $('current').setAttribute('aria-pressed', currentOnly);
+}
+
+function preview(el) {
+  if (!state.prefs.previews || !el || el.drm || el.tag !== 'video') return null;
+  const key = el.frameId + ':' + el.id + ':' + el.src;
+  const img = h('img', { class: 'preview', alt: '', hidden: true, referrerpolicy: 'no-referrer',
+    onload: () => { img.hidden = false; } });
+  if (!previews.has(key)) {
+    if (previews.size >= 50) previews.delete(previews.keys().next().value);
+    previews.set(key, chrome.tabs.sendMessage(tab.id, { type: 'preview', id: el.id },
+      { frameId: el.frameId }).then(r => r?.image).catch(() => null));
+  }
+  previews.get(key).then(frame => {
+    if (frame || el.poster) img.src = frame || el.poster;
+    else previews.delete(key);
+  });
+  return img;
+}
+
 
 document.getElementById('clear').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'clear', tabId: tab.id });
+  previews.clear();
   analysis.clear();
   selected.clear();
   refresh(true);
@@ -47,7 +106,7 @@ async function analyze(item) {
     } else {
       const pl = await fetchPlaylist(item.url);
       analysis.set(item.url, { status: 'ok', pl });
-      if (pl.type === 'master' && pl.variants.length) await analyzeVariant(item, 0);
+      if (pl.type === 'master' && pl.variants.length) await analyzeVariant(item, selected.get(item.url) ?? qualityIndex(pl.variants, state.prefs.downloadQuality));
     }
   } catch (e) {
     analysis.set(item.url, { status: 'error', error: e.message });
@@ -85,7 +144,9 @@ function childUrls() {
 // ---- actions ---------------------------------------------------------------
 async function launch(item, action) {
   try {
-    await action(mediaJob(item, analysis.get(item.url)?.pl, selected.get(item.url), tab));
+    const pl = analysis.get(item.url)?.pl;
+    const choice = selected.get(item.url) ?? (action === download ? qualityIndex(pl?.variants, state.prefs.downloadQuality) : undefined);
+    await action(mediaJob(item, pl, choice, tab));
     window.close();
   } catch (error) {
     showBanner(error.message, 'error');
@@ -130,14 +191,14 @@ function streamDetails(item) {
   if (pl.drm) return { meta: 'Protected (DRM). This stream can\'t be saved.', ok: false, drm: true };
 
   if (pl.type === 'master' || pl.type === 'dash') {
-    const idx = pl.variants[selected.get(item.url)] ? selected.get(item.url) : 0;
+    const idx = selected.get(item.url) ?? qualityIndex(pl.variants, state.prefs.downloadQuality);
     const v = pl.variants[idx];
     const select = h('select', {
       onchange: e => { selected.set(item.url, +e.target.value); analyzeVariant(item, +e.target.value); render(); },
     }, pl.variants.map((x, i) => h('option', { value: i, selected: i === idx },
       [x.resolution, formatBitrate(x.bandwidth)].filter(Boolean).join(' · ') || `Variant ${i + 1}`)));
     const m = v.media;
-    const parts = [`${pl.variants.length} qualities`];
+    const parts = [pl.variants.length === 1 ? '1 quality' : `${pl.variants.length} qualities`];
     if (!m || m.error) return { meta: m?.error || 'Checking quality…', ok: false, select };
     if (m.drm) return { meta: 'Protected (DRM). This stream can\'t be saved.', ok: false, drm: true, select };
     if (m && !m.error) {
@@ -159,7 +220,7 @@ function streamDetails(item) {
   return { meta: parts.join(' · '), ok: true };
 }
 
-function itemRow(item) {
+function itemRow(item, el) {
   let meta = [formatBytes(item.size)].filter(Boolean).join(' · ');
   let canDownload = true;
   let select = null;
@@ -173,6 +234,7 @@ function itemRow(item) {
 
   const copyBtn = h('button', { class: 'ghost', onclick: e => copy(item.url, e.target) }, 'Copy link');
   return h('li', { class: `item${drm ? ' drm' : ''}` },
+    preview(el),
     h('div', { class: 'row' },
       h('span', { class: `badge ${item.kind}` }, kindLabel(item)),
       h('span', { class: 'name', title: item.url }, fileNameFromUrl(item.url))),
@@ -188,7 +250,9 @@ function itemRow(item) {
         disabled: !canDownload,
         onclick: () => launch(item, watch),
       }, 'Watch'),
-      copyBtn));
+      copyBtn,
+      h('button', { class: 'pin', 'aria-pressed': String(!!item.pinned),
+        onclick: () => command('pin', { url: item.url }) }, item.pinned ? 'Unpin' : 'Pin')));
 }
 
 function elementRow(el) {
@@ -207,17 +271,34 @@ function elementRow(el) {
   } else {
     action = h('button', { onclick: () => record(el, 'start') }, 'Record');
   }
-  return h('li', { class: 'item' }, h('div', { class: 'meta strong' }, desc), h('div', { class: 'actions' }, action));
+  return h('li', { class: 'item' }, preview(el), h('div', { class: 'meta strong' }, desc), h('div', { class: 'actions' }, action));
 }
 
 function render() {
+  siteControls();
   const hidden = childUrls();
-  const items = Object.values(state.items)
-    .filter(i => !hidden.has(i.url) && !(i.kind === 'file' &&
-      [...analysis.values()].some(a => a.fragments?.has(i.url))))
-    .sort((a, b) => Number(a.kind === 'file') - Number(b.kind === 'file') || b.found - a.found);
-  const elements = Object.entries(state.elements)
+  const players = Object.entries(state.elements)
     .flatMap(([frameId, list]) => list.map(e => ({ ...e, frameId: +frameId })));
+  const elements = players.filter(el => !currentOnly || el.visible || el.recording);
+  const matches = new Map();
+  const fragments = [...analysis.values()].filter(a => a.fragments);
+  const streams = new Set();
+  const items = Object.values(state.items)
+    .filter(i => !hidden.has(i.url) && !(i.kind === 'file' && fragments.some(a => a.fragments.has(i.url))))
+    .sort((a,b) => b.found - a.found);
+  for (const item of items) {
+    let el = players.find(p => p.src === item.url);
+    // A blob has no manifest URL. Associate only the newest stream per frame.
+    if (!el && item.kind !== 'file' && !streams.has(item.frameId)) {
+      const blobs = players.filter(p => p.isBlob && p.frameId === item.frameId);
+      el = blobs.find(p => p.playing && p.visible) || blobs.find(p => p.visible) || blobs[0];
+      streams.add(item.frameId);
+    }
+    matches.set(item, el);
+  }
+  const rank = i => (i.pinned ? 4 : 0) + (state.prefs.prioritize && matches.get(i)?.visible ? 2 : 0)
+    + (i.kind !== 'file' ? 1 : 0);
+  const shown = items.filter(i => !currentOnly || matches.get(i)?.visible).sort((a,b) => rank(b) - rank(a));
 
   if (state.drm) {
     showBanner('This page uses DRM-protected playback. Protected videos can\'t be saved.', 'warn');
@@ -226,8 +307,8 @@ function render() {
   }
 
   listEl.replaceChildren();
-  if (items.length) {
-    listEl.append(h('h2', {}, 'Found media'), h('ul', {}, items.map(itemRow)));
+  if (shown.length) {
+    listEl.append(h('h2', {}, 'Found media'), h('ul', {}, shown.map(i => itemRow(i, matches.get(i)))));
   }
   if (elements.length) {
     listEl.append(
@@ -235,14 +316,19 @@ function render() {
       h('p', { class: 'hint' }, 'If a video isn\'t listed above, record it while it plays. Recording runs in real time and saves a .webm.'),
       h('ul', {}, elements.map(elementRow)));
   }
-  if (!items.length && !elements.length) {
-    listEl.append(h('p', { class: 'empty' }, 'No media found yet. Start playing the video, then open this again.'));
+  if (state.enabled && !shown.length && !elements.length) {
+    listEl.append(h('p', { class: 'empty' }, currentOnly ? 'No visible players found. Try All detected.' : 'Start playing a video to detect media.'));
   }
 }
 
 async function refresh(force = false) {
   state = await chrome.runtime.sendMessage({ type: 'getTab', tabId: tab.id });
-  const sig = JSON.stringify(state) + (Object.values(state.elements).flat().some(e => e.recording) ? Date.now() : '');
+  if (state.error) return showBanner(state.error, 'error');
+  for (const url of analysis.keys()) if (!state.items[url]) {
+    analysis.delete(url);
+    selected.delete(url);
+  }
+  const sig = JSON.stringify(state) + (state.until > 0 ? Math.floor(Date.now()/60000) : '') + (Object.values(state.elements).flat().some(e => e.recording) ? Date.now() : '');
   if (force || sig !== lastSig) {
     lastSig = sig;
     render();

@@ -27,3 +27,19 @@ button:disabled { opacity: .45; cursor: default; }
 .banner.info { background: #1a73e81f; }
 .hint, .empty { color: var(--muted); margin: 4px 12px; font-size: 12px; }
 .empty { padding: 24px 0; text-align: center; }
+[hidden] { display:none !important; }
+header { gap:8px; }
+h1,#host { flex:1; }
+#settings { display:grid; place-items:center; padding:4px; }
+#site { padding:10px 12px; border-bottom:1px solid var(--border); }
+#site .row { margin:0; }
+#mode { width:auto; max-width:195px; }
+#notice:not(:empty) { margin-top:8px; }
+#filter { display:flex; gap:6px; margin:10px 12px 0; }
+#filter button { flex:1; border-color:transparent; }
+#filter button[aria-pressed=true],button.pin[aria-pressed=true] { background:#1a73e820; color:light-dark(#1557b1,#91baff); font-weight:600; }
+button:hover:not(:disabled) { filter:brightness(.94); border-color:var(--accent); }
+button.pin { margin-left:auto; padding-inline:7px; }
+.preview { width:68px; height:42px; border-radius:4px; object-fit:cover; float:left; margin-right:9px; }
+.item .actions { clear:both; padding-top:4px; }
+.meta,.hint,.empty { color:light-dark(#596678,#adbaca); }
