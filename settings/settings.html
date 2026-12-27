@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Settings · Media Grabber</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header><img src="../icons/icon48.png" width="34" height="34" alt="">Media Grabber <span id="status" role="status"></span></header>
+  <div class="layout">
+    <aside>
+      <h1>Settings</h1>
+      <nav aria-label="Settings sections">
+        <a href="#sites">Websites</a>
+        <a href="#detection">Detection</a>
+        <a href="#player">Player</a>
+        <a href="#downloads">Downloads</a>
+      </nav>
+    </aside>
+    <main>
+      <section id="sites">
+        <h2>Website rules</h2>
+        <p>Choose when Media Grabber looks for videos on a page.</p>
+        <div id="global"></div>
+        <dl>
+          <dt>Automatic</dt><dd>Find media as you browse.</dd>
+          <dt>Manual</dt><dd>Start detection from the popup for one tab or five minutes.</dd>
+          <dt>Blocked</dt><dd>Clear detected media and keep detection off on this site.</dd>
+        </dl>
+        <h3>Site exceptions</h3>
+        <p>Rules include subdomains. A more specific rule takes priority.</p>
+        <form id="add">
+          <input type="text" id="domain" required placeholder="x.com" aria-label="Website" autocomplete="off">
+          <select id="newMode" aria-label="Detection mode"></select>
+          <button class="primary">Save rule</button>
+        </form>
+        <div id="rules"></div>
+      </section>
+      <section id="detection" hidden>
+        <h2>Detection</h2><p>Control what stays in the popup as you scroll.</p>
+      </section>
+      <section id="player" hidden>
+        <h2>Player</h2><p>These preferences apply the next time you open Watch.</p>
+      </section>
+      <section id="downloads" hidden>
+        <h2>Downloads</h2><p>Choose how new downloads are saved.</p>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>
