@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Media Grabber download</title>
+  <link rel="stylesheet" href="downloader.css">
+</head>
+<body>
+  <main>
+    <h1>Media Grabber</h1>
+    <label>File name <input id="title" type="text" spellcheck="false"></label>
+    <div class="options">
+      <label>Parallel downloads
+        <select id="threads">
+          <option>1</option><option>2</option><option>4</option><option selected>6</option>
+          <option>8</option><option>12</option><option>16</option>
+        </select>
+      </label>
+      <label>Format
+        <select id="format">
+          <option value="mp4" selected>MP4 (remux .ts)</option>
+          <option value="ts">Keep as .ts</option>
+        </select>
+      </label>
+    </div>
+    <progress id="bar" max="100" value="0"></progress>
+    <div id="stats" class="stats"></div>
+    <div id="status" class="status"></div>
+    <div class="buttons">
+      <button id="stop" title="Stop now and save what has downloaded so far">Stop &amp; save</button>
+      <button id="cancel" class="danger">Cancel</button>
+      <button id="again" class="primary" hidden>Download again with these settings</button>
+    </div>
+    <p class="hint">Keep this tab open until the file is saved. Everything is downloaded and joined here in your browser.</p>
+    <details><summary>Source and log</summary><pre id="source"></pre><div id="log" class="log"></div></details>
+  </main>
+  <script src="../vendor/mux.min.js"></script>
+  <script type="module" src="downloader.js"></script>
+</body>
+</html>
