@@ -105,6 +105,7 @@ module.exports = async ({dir, output, root, run, resetLimit, checkLimit}) => {
           else {
             const probe=JSON.parse(run(['-show_streams','-of','json',saved],'ffprobe'));
             assert.deepEqual(probe.streams.map(s=>s.codec_type).sort(),['audio','video']);
+            assert(probe.streams.every(track => Number(track.nb_frames) > 0), 'Missing MP4 sample counts');
             await send('browsingContext.close',{context:await find('downloader')});
           }
         }

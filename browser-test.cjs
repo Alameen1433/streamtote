@@ -55,6 +55,10 @@ async function main(){
   run('-i direct.mp4 -c copy -f hls -hls_time 1 index.m3u8'.split(' '));
   run('-i direct.mp4 -c copy -f dash -seg_duration 1 -hls_playlist 1 -hls_master_name split.m3u8 movie.mpd'.split(' '));
   run('-i direct.mp4 -c copy -f hls -hls_time 1 -hls_segment_type fmp4 limited.m3u8'.split(' '));
+  // Repeating the segments restarts timestamps midway, as inserted ads can.
+  const [head, ...segments] = fs.readFileSync(dir+'/index.m3u8','utf8').replace('#EXT-X-ENDLIST','').trim().split(/(?=#EXTINF)/);
+  const once = segments.join('').trim();
+  fs.writeFileSync(dir+'/reset.m3u8',[head.trim(),once,'#EXT-X-DISCONTINUITY',once,'#EXT-X-ENDLIST',''].join('\n'));
   const fixture = dir+'/limited.m3u8';
   fs.writeFileSync(fixture,fs.readFileSync(fixture,'utf8').replaceAll('.m4s','.pdf'));
   const mpd = fs.readFileSync(dir+'/movie.mpd','utf8');
@@ -291,11 +295,36 @@ async function main(){
       assert(Math.abs(+probe.format.duration-4)<0.25);
       run(['-xerror','-i',name,'-f','null','-']);
       if (!stream) assert(fs.readFileSync(dir+'/'+name).equals(fs.readFileSync(dir+'/'+file)));
+      // Fragment scanning can hide missing MP4 sample tables in FFprobe's duration.
+      if (stream) assert(probe.streams.every(track => Number(track.nb_frames) > 0), 'Missing MP4 sample counts');
       if (stream) assert(name.endsWith('.mp4'));
       await player?.close();
       console.log(mode,file,name,probe.format.duration,'OK');
       fs.renameSync(dir+'/'+name,dir+'/verified-'+file);
     }
+
+    // When finalizing fails, keep a complete single stream but never half of a split one.
+    for (const [title, count] of [['single',1],['split',2]]) {
+      const tracks = Array.from({length:count},(_,i)=>({url:root+'reset.m3u8',label:'track '+i}));
+      const id = 'downloader-'+title;
+      await worker.evaluate(([id,job])=>chrome.storage.session.set({[id]:job}),
+        [id,{title,pageUrl:'http://localhost:'+server.address().port+'/',tracks}]);
+      const before = fs.readdirSync(output);
+      const download = await ctx.newPage();
+      await download.goto(new URL('/downloader/downloader.html#'+id,worker.url()).href);
+      await download.locator('#status.ok, #status.error').waitFor();
+      const saved = fs.readdirSync(output).filter(name=>!before.includes(name));
+      if (count === 1) {
+        assert.equal(saved.length,1,'Lost a stream that could not be finalized');
+        const probe = JSON.parse(run(['-show_streams','-of','json','downloads/'+saved[0]],'ffprobe'));
+        assert.deepEqual(probe.streams.map(s=>s.codec_type).sort(),['audio','video']);
+      } else {
+        assert.equal(await download.locator('#status.error').count(),1);
+        assert.equal(saved.length,0,'Saved an incomplete split stream');
+      }
+      await download.close();
+    }
+    console.log('Finalizing fallback OK');
   } catch(e) {
     for(const p of ctx.pages()) if(p.url().startsWith('chrome-extension:')) console.error(await p.locator('body').innerText());
     throw e;

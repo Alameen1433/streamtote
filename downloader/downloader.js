@@ -214,7 +214,18 @@ async function start() {
     const files = await Promise.all(tracks.map((track, i) => runTrack(track, i, progress, gate)));
     ui.stop.disabled = true;
     setStatus('Preparing file…');
-    const out = combined ? await combineMp4(files, signal) : files[0];
+    // Finalize single HLS streams too. Mobile galleries may ignore fragment timing.
+    const finalize = combined || files[0].mime === 'video/mp4';
+    let out = files[0];
+    if (finalize) {
+      try {
+        out = await combineMp4(files, signal);
+      } catch (e) {
+        // A single stream is already playable, so keep it. Separate tracks are not.
+        if (combined || signal.aborted) throw e;
+        log(`Could not finalize the MP4 (${e.message}). Saving it as downloaded; seeking may be limited.`);
+      }
+    }
     await finish(out, signal);
   } catch (e) {
     active.forEach(worker => worker.cancel());
