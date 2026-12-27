@@ -135,11 +135,33 @@ vendor/mux.min.js        mux.js 6.3.0 (Apache-2.0), TS → MP4 remuxing
 icons/
 ```
 
+## CI and releases
+
+GitHub Actions runs CI on branch pushes and pull requests. It checks JavaScript syntax, builds and validates both browser packages, runs unit and browser tests, and uploads the two ZIPs and `SHA256SUMS` as a seven-day artifact.
+
+To release a new version, update the `version` in `manifest.json`, commit it and push the commit. Once CI passes, tag that commit and push the tag.
+
+```bash
+version=$(node -p "require('./manifest.json').version")
+git tag -a "v$version" -m "Streamtote v$version"
+git push origin "v$version"
+```
+
+The **Release** workflow accepts stable `vX.Y.Z` tags matching the manifest. It reruns CI, verifies the tested archives, then publishes a GitHub release with generated notes, both ZIPs and SHA-256 checksums. Browser store submission and signing remain manual.
+
+For a rehearsal, choose **Actions → Release → Run workflow** on the desired branch. Manual runs test the packages and artifact handoff and skip publication.
+
 ## Tests
 
 Run `node --test rate-limit-test.mjs` to check retry delays, shared cooldowns and cancellation.
 
-Build first. Use Node.js 22.4+ with playwright-core available, matching browser binaries, and FFmpeg and FFprobe on PATH.
+Use Node.js 24, Python 3, FFmpeg and FFprobe. Install the pinned test dependency and its browser binaries, then build the test packages.
+
+```bash
+npm ci --ignore-scripts
+npx --no-install playwright-core install --no-shell chromium firefox
+npm run build
+```
 
 - Run `node browser-test.cjs` for the Chromium build. Set `CHROME` to a Chromium executable if needed.
 - Run `node browser-test.cjs --firefox` for the Firefox build. Set `FIREFOX` to a Playwright Firefox binary if needed. The test uses WebDriver BiDi on loopback and opts into Firefox system access for extension pages only in a disposable test profile. It checks detection, settings, site blocking, playback and file downloads.
