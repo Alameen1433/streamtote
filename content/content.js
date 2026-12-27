@@ -125,6 +125,15 @@
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type === 'pauseSource') {
+      const playing = [...document.querySelectorAll('video')].filter(v =>
+        !v.paused && !isProtected(v) && !recorders.has(v.dataset.mgId));
+      const source = playing.find(v => v.currentSrc === msg.url) ||
+        (playing.length === 1 && playing[0].currentSrc.startsWith('blob:') && playing[0]);
+      if (source) source.pause();
+      sendResponse({});
+      return;
+    }
     if (msg.type !== 'record') return;
     const el = document.querySelector(`[data-mg-id="${msg.id}"]`);
     if (!el) return; // not in this frame

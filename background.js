@@ -121,7 +121,13 @@ chrome.webRequest.onHeadersReceived.addListener(
   ['responseHeaders']
 );
 
-chrome.tabs.onRemoved.addListener(tabId => ready.then(() => { delete tabs[tabId]; save(); }));
+chrome.tabs.onRemoved.addListener(tabId => ready.then(async () => {
+  delete tabs[tabId];
+  save();
+  const key = 'media-tab-' + tabId;
+  const id = (await chrome.storage.session.get(key))[key];
+  if (id) await chrome.storage.session.remove([key, id]);
+}));
 
 // ---- Referer/Origin for our own requests --------------------------------
 function ruleId(host) {
@@ -171,7 +177,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         for (const el of msg.list) {
           if (/^https?:/i.test(el.src)) {
             const kind = classify(el.src, '') || 'file';
-            addItem(tabId, { url: el.src, kind, mime: '', size: 0, pageUrl: sender.url || '', source: 'page' });
+            addItem(tabId, { url: el.src, frameId: sender.frameId, kind, mime: '', size: 0, pageUrl: sender.url || '', source: 'page' });
           }
         }
         save();
