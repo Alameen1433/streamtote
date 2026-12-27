@@ -23,7 +23,19 @@ const server = require('node:http').createServer((req,res)=>{
   if (name === 'media/index.m3u8') return res.end(fs.readFileSync(dir+'/index.m3u8'));
   if (!/^[\w.-]+$/.test(name) || !fs.statSync(dir+'/'+name,{throwIfNoEntry:false})?.isFile()) return res.writeHead(404).end();
   if (/\.(ts|m4s)$/.test(name) && !req.headers.referer?.startsWith('http://localhost:')) return res.writeHead(403).end();
-  res.end(fs.readFileSync(dir+'/'+name));
+  const bytes = fs.readFileSync(dir+'/'+name);
+  if (name.startsWith('direct.')) {
+    res.setHeader('Accept-Ranges','bytes');
+    res.setHeader('Content-Type','video/'+name.split('.')[1]);
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+    if (range) {
+      const start = Number(range[1]);
+      const end = Number(range[2] || bytes.length-1);
+      res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+bytes.length,'Content-Length':end-start+1});
+      return res.end(bytes.subarray(start,end+1));
+    }
+  }
+  res.end(bytes);
 });
 async function main(){
   run('-f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=400 -t 4 -c:v libx264 -g 24 -c:a aac direct.mp4'.split(' '));
@@ -40,7 +52,10 @@ async function main(){
   });
   try {
     ctx.setDefaultTimeout(7000);
-    ctx.on('page',p=>p.on('pageerror',console.error));
+    ctx.on('page',p=>{
+      p.on('pageerror',console.error);
+      p.on('console',m=>{ if (['error','warning'].includes(m.type())) console.log(m.text().slice(0,300)); });
+    });
     const worker = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
     const page = ctx.pages()[0];
     const cdp = await ctx.newCDPSession(page);
@@ -56,7 +71,7 @@ async function main(){
       if (list.segments[0].url !== root + 'media/index0.ts') throw Error('Incorrect redirect base');
     }, root);
     await check.close();
-    for (const file of ['index.m3u8','split.m3u8','movie.mpd','direct.mp4','direct.webm']) {
+    for (const mode of ['download','watch']) for (const file of ['index.m3u8','split.m3u8','movie.mpd','direct.mp4','direct.webm']) {
       await page.bringToFront();
       const opened = ctx.waitForEvent('page');
       await worker.evaluate(()=>chrome.tabs.create({url:'popup/popup.html',active:false}));
@@ -69,9 +84,57 @@ async function main(){
       assert.equal(await row('episode_19.m4v').count(),1);
       assert.equal(await popup.locator('li:has(.file) ~ li:has(.dash)').count(),0);
       const stream = !file.startsWith('direct');
+      let player;
+      if (mode === 'watch') {
+        if (file === 'direct.webm') {
+          await page.frames()[1].evaluate(async () => {
+            const source = document.querySelector('video');
+            source.muted = true;
+            source.loop = true;
+            await source.play();
+          });
+        }
+        const watch = popup.locator('li').filter({hasText:file}).getByText('Watch');
+        const openedPlayer = ctx.waitForEvent('page');
+        await watch.click();
+        player = await openedPlayer;
+        await player.locator('#notice[hidden], #retry:not([hidden])').waitFor({state:'attached'});
+        assert(await player.locator('#notice').isHidden(), 'Playback failed for '+file);
+        await player.evaluate(()=>document.querySelector('video').play());
+        await player.waitForFunction(()=>document.querySelector('video').currentTime > .3);
+        await player.evaluate(()=>document.querySelector('video').pause());
+        if (file === 'direct.webm') {
+          assert(await page.frames()[1].evaluate(()=>document.querySelector('video').paused));
+          await player.evaluate(async ()=>{
+            const v = document.querySelector('video');
+            v.currentTime = 1.5;
+            await v.play();
+          });
+          await player.waitForFunction(()=>document.querySelector('video').currentTime > 1.7);
+          await player.evaluate(()=>document.querySelector('video').pause());
+          await player.waitForFunction(async ()=>Object.values(await chrome.storage.local.get(null)).some(p=>p.time>1.5));
+          await player.reload();
+          await player.waitForFunction(()=>document.querySelector('#notice')?.hidden);
+          await player.waitForFunction(()=>document.querySelector('video').readyState>=2);
+          console.log('Resumed at',await player.evaluate(()=>document.querySelector('video').currentTime));
+          assert(await player.evaluate(()=>document.querySelector('video').currentTime>1.5));
+        }
+        if (file === 'movie.mpd') {
+          await player.mouse.move(250,200);
+          await player.waitForTimeout(500);
+          assert(await player.locator('#download').isVisible());
+          await player.locator('.shaka-overflow-menu-button').click();
+          await player.locator('.shaka-playbackrate-button').waitFor();
+          await player.keyboard.press('Escape');
+          await player.setViewportSize({width:390,height:730});
+          await player.waitForTimeout(350);
+          assert(await player.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+        }
+      }
       const before = fs.readdirSync(output);
       const next = stream && ctx.waitForEvent('page');
-      await row(file).click();
+      if (player) await player.locator('#download').click();
+      else await row(file).click();
       if (next) {
         const download = await next;
         await download.locator('#status.ok, #status.error').waitFor();
@@ -91,7 +154,8 @@ async function main(){
       run(['-xerror','-i',name,'-f','null','-']);
       if (!stream) assert(fs.readFileSync(dir+'/'+name).equals(fs.readFileSync(dir+'/'+file)));
       if (stream) assert(name.endsWith('.mp4'));
-      console.log(file,name,probe.format.duration,'OK');
+      await player?.close();
+      console.log(mode,file,name,probe.format.duration,'OK');
       fs.renameSync(dir+'/'+name,dir+'/verified-'+file);
     }
   } catch(e) {
