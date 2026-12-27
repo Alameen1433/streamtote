@@ -5,13 +5,25 @@ const dir = fs.mkdtempSync('/tmp/grabber-');
 const output = dir+'/downloads';
 fs.mkdirSync(output);
 const run = (args, cmd='ffmpeg') => require('node:child_process').execFileSync(cmd,['-v','error',...args],{cwd:dir});
+let limitedAt = 0, retriedAt = 0;
 const server = require('node:http').createServer((req,res)=>{
-  const name = req.url.slice(1);
+  let name = req.url.slice(1);
+  if (name.endsWith('.pdf')) {
+    if (name === 'limited0.pdf') {
+      if (!limitedAt) {
+        limitedAt = Date.now();
+        return res.writeHead(429, { 'Retry-After': '2' }).end();
+      }
+      retriedAt ||= Date.now();
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    name = name.replace('.pdf', '.m4s');
+  }
   if (!name || name === 'player') res.setHeader('Content-Type','text/html');
   if (!name) return res.end('<title>Fixture</title><iframe src="http://localhost:'+server.address().port+'/player"></iframe>');
   if (name==='player') return res.end(`<video src="direct.webm" preload="metadata"></video>
     <script>
-      for(const url of ["index.m3u8","split.m3u8","protected.mpd","direct.mp4","episode_19.m4v"]) fetch(url);
+      for(const url of ["index.m3u8","limited.m3u8","split.m3u8","protected.mpd","direct.mp4","episode_19.m4v"]) fetch(url);
       fetch("movie.mpd").then(() => {
         for (const n of [17,18,19]) fetch("bbb_30fps_3840x2160_12000k_"+n+".m4v");
         fetch("audio-00001.m4a");
@@ -42,6 +54,9 @@ async function main(){
   run('-i direct.mp4 -c:v libvpx -b:v 500k -c:a libopus direct.webm'.split(' '));
   run('-i direct.mp4 -c copy -f hls -hls_time 1 index.m3u8'.split(' '));
   run('-i direct.mp4 -c copy -f dash -seg_duration 1 -hls_playlist 1 -hls_master_name split.m3u8 movie.mpd'.split(' '));
+  run('-i direct.mp4 -c copy -f hls -hls_time 1 -hls_segment_type fmp4 limited.m3u8'.split(' '));
+  const fixture = dir+'/limited.m3u8';
+  fs.writeFileSync(fixture,fs.readFileSync(fixture,'utf8').replaceAll('.m4s','.pdf'));
   const mpd = fs.readFileSync(dir+'/movie.mpd','utf8');
   fs.writeFileSync(dir+'/movie.mpd',mpd.replace('</Period>',
     '<AdaptationSet contentType="audio"><Representation bandwidth="1"><SegmentList><SegmentURL media="audio-00001.m4a"/></SegmentList></Representation></AdaptationSet></Period>'));
@@ -177,7 +192,7 @@ async function main(){
     await page.waitForTimeout(800);
     console.log('Site mode, tab isolation, rescan, pin, cap and ordering checks OK');
 
-    for (const mode of ['download','watch']) for (const file of ['index.m3u8','split.m3u8','movie.mpd','direct.mp4','direct.webm']) {
+    for (const mode of ['download','watch']) for (const file of ['limited.m3u8','index.m3u8','split.m3u8','movie.mpd','direct.mp4','direct.webm']) {
       await page.bringToFront();
       const opened = ctx.waitForEvent('page');
       await worker.evaluate(()=>chrome.tabs.create({url:'popup/popup.html',active:false}));
@@ -191,6 +206,7 @@ async function main(){
       assert.equal(await popup.locator('li .name').first().innerText(),'direct.webm');
       if (process.env.SCREENSHOTS && file === 'index.m3u8') await popup.screenshot({path:'/tmp/mg-found.png',clip:{x:0,y:0,width:380,height:560}});
       const stream = !file.startsWith('direct');
+      limitedAt = retriedAt = 0;
       let player;
       if (mode === 'watch') {
         if (file === 'direct.webm') {
@@ -210,6 +226,10 @@ async function main(){
         await player.evaluate(()=>document.querySelector('video').play());
         await player.waitForFunction(()=>document.querySelector('video').currentTime > .3);
         await player.evaluate(()=>document.querySelector('video').pause());
+        if (file === 'limited.m3u8') {
+          assert(retriedAt-limitedAt >= 1950, 'Watch ignored Retry-After');
+          limitedAt = retriedAt = 0;
+        }
         if (file === 'direct.webm') {
           assert(await page.frames()[1].evaluate(()=>document.querySelector('video').paused));
           await player.evaluate(async ()=>{
@@ -246,6 +266,10 @@ async function main(){
         const download = await next;
         await download.locator('#status.ok, #status.error').waitFor();
         assert.match(await download.locator('#status').innerText(),/Done/);
+        if (file === 'limited.m3u8') {
+          assert(retriedAt-limitedAt >= 1950, 'Downloader ignored Retry-After');
+          assert.match(await download.locator('#log').textContent(), /HTTP 429/);
+        }
         await download.close();
       }
       let name;

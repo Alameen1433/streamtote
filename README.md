@@ -74,6 +74,12 @@ Use the gear for speed, available qualities and audio languages. Captions appear
 
 Resume works on seekable videos with the same media URL. The extension saves up to 100 recent positions in local extension storage, keyed by a hash of the exact URL. Private windows skip resume. Player links are session-specific.
 
+## Server rate limits
+
+If a stream server returns HTTP 429, the downloader pauses requests across that job's audio and video tracks. It honors Retry-After or increases the delay when the server gives no time. It then spaces requests and reduces parallelism. Watch also delays retries for streaming requests. A server can still refuse playback or downloads.
+
+If limits persist, pause other playback, wait for the server to allow requests again, then set **Settings → Downloads → Parallel downloads** to **1** before starting another job. A separate Watch tab and the original page can both generate additional traffic.
+
 ## Permissions and why
 
 | Permission | Used for |
@@ -107,15 +113,18 @@ lib/dash.js              on-demand DASH parser
 lib/mp4.js               joins encoded video and audio
 vendor/mediabunny.min.mjs  Mediabunny 1.66.8 (MPL-2.0, see vendor/mediabunny-LICENSE)
 lib/m3u8.js              HLS playlist parser
+lib/rate-limit.js        shared cooldown and request pacing within a job
 lib/hls.js               HLS download engine (parallel fetch, AES-128, remux, live)
 lib/util.js              formatting and DOM helpers
 vendor/mux.min.js        mux.js 6.3.0 (Apache-2.0), TS → MP4 remuxing
 icons/
 ```
 
-## Browser smoke test
+## Tests
 
-Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
+Run `node --test rate-limit-test.mjs` to check retry delays, shared cooldowns and cancellation.
+
+Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, simulates HTTP 429 with a Retry-After header, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
 
 The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
 
