@@ -1,0 +1,90 @@
+# Media Grabber (personal)
+
+A small Manifest V3 Chrome extension, built for personal use, that finds the video and audio on the page you're on and saves it. It works along the same lines as FetchV: it watches network traffic and does all the downloading and merging locally in your browser.
+
+## What it does
+
+- **Finds media on the page.** It watches the tab's network requests (media, XHR/fetch) for:
+  - direct files: MP4, WebM, MKV, MOV, MP3, M4A, AAC, OGG, Opus, WAV, FLAC
+  - HLS playlists (`.m3u8`)
+  - DASH manifests (`.mpd`)
+  It also reads `<video>`/`<audio>` elements in every frame. The toolbar badge shows how many items it found on the tab.
+- **Downloads direct files** through Chrome's download manager, named after the page title. It shows the size when the server reports one.
+- **Downloads on-demand DASH** as MP4. Choose a video quality from a single-period manifest. The extension picks the highest-bitrate audio when available. It supports common SegmentTemplate, SegmentTimeline, SegmentList and single-file layouts.
+- **Downloads HLS streams:**
+  - lets you pick a quality from a master playlist (resolution and bitrate, with an estimated size)
+  - fetches segments in parallel (1–16 at once, 6 by default) with retries
+  - decrypts **AES-128** segments (the standard HLS encryption where the playlist gives the key; this isn't DRM)
+  - remuxes MPEG-TS to **MP4** with the vendored mux.js, or keeps it as `.ts` if you choose
+  - joins **fMP4** streams (`EXT-X-MAP`) straight into an `.mp4`, and supports byte-range segments
+  - **live streams:** keeps recording new segments until you press *Stop & save*
+  - combines separate video and audio playlists into one MP4 using the default audio rendition
+  - *Stop & save* on a normal video saves the part downloaded so far
+  - the download page shows progress, segment count, size, speed and elapsed time, and you can rename the file
+- **Recording fallback.** For players whose source is a `blob:` URL (MediaSource) with no direct link to find, *Players on this page → Record* captures the playing element in real time with `captureStream()` + `MediaRecorder` and saves a `.webm` when you stop or the video ends.
+- **Sends Referer/Origin.** For its own requests it sends the page's Referer and Origin (a session rule through `declarativeNetRequest`), so CDNs that check those still serve the stream.
+
+## What it doesn't do
+
+- **No DRM.** Widevine, PlayReady and FairPlay (EME) streams, and HLS `SAMPLE-AES` or vendor key formats, are detected and marked *Protected (DRM). This stream can't be saved.* There's no attempt to get around them, and recording is refused on protected players.
+- **DASH limits.** Live and multi-period DASH are unsupported. Manifests with ContentProtection are refused. MP4 export copies encoded samples, so codec support depends on the container and player.
+- **No site-specific adapters.** YouTube and similar sites, which split audio and video into ranged requests, aren't handled specially.
+- **Direct-file downloads don't send a Referer.** That's a limit of `chrome.downloads`, so a site that requires one may refuse. Use *Copy link* or *Record* in that case.
+- **Large HLS and DASH downloads live in memory** until they're saved. Several GB at once may be too much for the tab.
+
+## Install (load unpacked)
+
+1. Keep this project folder somewhere permanent. Chrome loads it from that folder each time.
+2. Open `chrome://extensions` (on Chromium, Brave or Edge, the same page works).
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the `video-downloader-extension` folder (the one with `manifest.json` in it).
+5. Pin the extension from the puzzle-piece menu so the icon stays visible.
+
+After editing the code, press the reload ↻ button on the extension's card. You need Chrome 116 or newer.
+
+## How to use
+
+1. Open the page and **start playing** the video. Most players only request the stream once playback starts.
+2. Click the extension icon.
+   - **Found media:** pick a quality if one is offered, then **Download**. A direct file goes to Downloads; an HLS or DASH stream opens a download tab that fetches, merges and saves it.
+   - **Players on this page:** use **Record** when nothing usable appears above, then **Stop & save**.
+3. Keep the download tab open until it says *Done*.
+
+## Permissions and why
+
+| Permission | Used for |
+|---|---|
+| `webRequest` + `<all_urls>` host access | Seeing media requests and their content type and size, and fetching playlists and segments across origins |
+| `declarativeNetRequestWithHostAccess` | Setting Referer/Origin on the extension's own requests only |
+| `downloads` | Saving files |
+| `storage` | Per-tab list of found media (session storage, cleared when the browser closes) |
+| `tabs` | Reading the active tab's title and URL for file names and Referer |
+
+Nothing leaves your browser except requests to the sites the media comes from.
+
+## Files
+
+```
+manifest.json
+background.js            service worker: request watching, per-tab list, Referer rules
+content/main-hook.js     page-world hook that notices EME/DRM use
+content/content.js       lists <video>/<audio> elements, runs the Record fallback
+popup/                   toolbar popup UI
+downloader/              HLS and DASH download page (progress, stop, save)
+lib/dash.js              on-demand DASH parser
+lib/mp4.js               joins encoded video and audio
+vendor/mediabunny.min.mjs  Mediabunny 1.66.8 (MPL-2.0, see vendor/mediabunny-LICENSE)
+lib/m3u8.js              HLS playlist parser
+lib/hls.js               HLS download engine (parallel fetch, AES-128, remux, live)
+lib/util.js              formatting and DOM helpers
+vendor/mux.min.js        mux.js 6.3.0 (Apache-2.0), TS → MP4 remuxing
+icons/
+```
+
+## Browser smoke test
+
+Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, exercises the popup and download page, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
+
+The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
+
+Only save media you have the right to keep.
