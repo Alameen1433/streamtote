@@ -1,3 +1,4 @@
+import { RequestGate } from '../lib/rate-limit.js';
 import { readSettings, qualityIndex } from '../lib/settings.js';
 import { download } from '../lib/actions.js';
 import { extFromUrl } from '../lib/util.js';
@@ -54,11 +55,22 @@ async function resumePosition() {
   return history[key]?.time ?? null;
 }
 
+const gate = new RequestGate(delay => {
+  const message = 'Server rate limit (HTTP 429). Retrying in ' + Math.ceil(delay / 1000) + 's…';
+  $('#notice p').textContent = message;
+  $('#rate').textContent = message;
+  $('#rate').hidden = !$('#notice').hidden;
+});
+
 function fail(error) {
-  console.error(error);
-  $('#notice p').textContent = job
-    ? 'Playback failed. The link may have expired, or this browser may not support the format. Reopen Watch from the original page.'
-    : 'This session expired. Open Watch again from the original page.';
+  const status = error.code === shaka.util.Error.Code.BAD_HTTP_STATUS ? error.data[1] : null;
+  const code = status ? 'HTTP ' + status : error.code ? 'Shaka ' + error.code : '';
+  $('#rate').hidden = true;
+  let message = 'Playback failed. Reopen Watch from the original page.';
+  if (status === 429) message = 'The server is still limiting requests. Pause other streams and try again later.';
+  if (status === 403 || status === 410) message = 'Access denied or link expired. Refresh the original page and open Watch again.';
+  if (!job) message = 'This session expired. Open Watch again from the original page.';
+  $('#notice p').textContent = code ? code + ' · ' + message : message;
   $('#notice').hidden = false;
   $('#retry').hidden = !job;
 }
@@ -84,10 +96,26 @@ async function start() {
   player.addEventListener('error', event => {
     if (event.detail.severity === shaka.util.Error.Severity.CRITICAL) fail(event.detail);
   });
-  player.getNetworkingEngine().registerRequestFilter(async (type, request) => {
+  const retryParameters = { maxAttempts: 5, baseDelay: 1000, backoffFactor: 2 };
+  player.configure({
+    manifest: { retryParameters },
+    streaming: { retryParameters, bufferingGoal: 10 },
+  });
+  const network = player.getNetworkingEngine();
+  let limited = 0;
+  network.addEventListener('retry', event => {
+    const error = event.error;
+    if (error?.code === shaka.util.Error.Code.BAD_HTTP_STATUS && error.data[1] === 429) {
+      gate.pause(error.data[3]?.['retry-after'], limited++);
+    }
+  });
+  network.registerRequestFilter(async (type, request) => {
     if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) throw Error('Protected media');
     request.allowCrossSiteCredentials = true;
     await Promise.all(request.uris.map(prepare));
+    await gate.wait();
+    $('#rate').hidden = true;
+    if (!$('#notice').hidden && $('#retry').hidden) $('#notice p').textContent = 'Opening video…';
   });
   await prepare(job.url);
   const mime = { dash: 'application/dash+xml', hls: 'application/x-mpegurl' }[job.kind]

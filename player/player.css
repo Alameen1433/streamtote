@@ -42,3 +42,8 @@ body.playing:not(:has(.shaka-controls-container[shown])) header:not(:focus-withi
   #download { padding: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { header { transition: none; } }
+#rate {
+  position: absolute; z-index: 2; bottom: 90px; left: 50%; transform: translateX(-50%);
+  background: #121923ee; color: white; border-radius: 8px; padding: 8px 14px;
+  text-align: center; pointer-events: none;
+}
