@@ -3,7 +3,7 @@
 // extension can say the video is protected. It does not touch the media.
 (() => {
   let keySystem = '';
-  const post = ks => window.postMessage({ __mediaGrabber: 'eme', keySystem: ks || keySystem || 'unknown' }, '*');
+  const post = ks => window.postMessage({ __streamtote: 'eme', keySystem: ks || keySystem || 'unknown' }, '*');
 
   const rmksa = navigator.requestMediaKeySystemAccess;
   if (rmksa) {
@@ -18,7 +18,7 @@
   if (setMediaKeys) {
     HTMLMediaElement.prototype.setMediaKeys = function (mediaKeys) {
       if (mediaKeys) {
-        this.setAttribute('data-mg-drm', '1');
+        this.setAttribute('data-streamtote-drm', '1');
         post();
       }
       return setMediaKeys.apply(this, arguments);
@@ -27,7 +27,7 @@
 
   // Fired when the browser meets encrypted media data.
   document.addEventListener('encrypted', e => {
-    if (e.target && e.target.setAttribute) e.target.setAttribute('data-mg-drm', '1');
+    if (e.target && e.target.setAttribute) e.target.setAttribute('data-streamtote-drm', '1');
     post();
   }, true);
 })();

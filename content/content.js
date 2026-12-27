@@ -9,19 +9,19 @@
   const recorders = new Map(); // element id -> { rec, chunks, started }
 
   window.addEventListener('message', e => {
-    if (enabled && e.source === window && e.data && e.data.__mediaGrabber === 'eme') {
+    if (enabled && e.source === window && e.data && e.data.__streamtote === 'eme') {
       api.runtime.sendMessage({ type: 'drm', keySystem: e.data.keySystem }).catch(() => {});
       scheduleScan();
     }
   });
 
   function idOf(el) {
-    if (!el.dataset.mgId) el.dataset.mgId = `m${nextId++}`;
-    return el.dataset.mgId;
+    if (!el.dataset.streamtoteId) el.dataset.streamtoteId = `m${nextId++}`;
+    return el.dataset.streamtoteId;
   }
 
   function isProtected(el) {
-    return el.hasAttribute('data-mg-drm') || !!el.mediaKeys;
+    return el.hasAttribute('data-streamtote-drm') || !!el.mediaKeys;
   }
 
   const visible = new WeakSet();
@@ -50,7 +50,7 @@
         visibility.observe(el);
       }
       const src = el.currentSrc || el.src || '';
-      if (!src && !el.srcObject && !recorders.has(el.dataset.mgId)) continue;
+      if (!src && !el.srcObject && !recorders.has(el.dataset.streamtoteId)) continue;
       const id = idOf(el);
       list.push({
         id,
@@ -173,7 +173,7 @@
       return;
     }
     if (msg.type === 'preview') {
-      const el = [...observed].find(v => v.dataset.mgId === msg.id);
+      const el = [...observed].find(v => v.dataset.streamtoteId === msg.id);
       if (!enabled || !el?.videoWidth || isProtected(el)) return;
       try {
         const canvas = document.createElement('canvas');
@@ -186,7 +186,7 @@
     }
     if (msg.type === 'pauseSource') {
       const playing = [...document.querySelectorAll('video')].filter(v =>
-        !v.paused && !isProtected(v) && !recorders.has(v.dataset.mgId));
+        !v.paused && !isProtected(v) && !recorders.has(v.dataset.streamtoteId));
       const source = playing.find(v => v.currentSrc === msg.url) ||
         (playing.length === 1 && playing[0].currentSrc.startsWith('blob:') && playing[0]);
       if (source) source.pause();
@@ -194,7 +194,7 @@
       return;
     }
     if (msg.type !== 'record') return;
-    const el = document.querySelector(`[data-mg-id="${msg.id}"]`);
+    const el = document.querySelector(`[data-streamtote-id="${msg.id}"]`);
     if (!el) return; // not in this frame
     sendResponse(msg.action === 'start' ? startRecording(el) : stopRecording(msg.id));
   });

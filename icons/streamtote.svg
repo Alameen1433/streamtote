@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Streamtote</title>
+  <defs>
+    <linearGradient id="bag" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#18a8ff"/>
+      <stop offset=".55" stop-color="#1768ee"/>
+      <stop offset="1" stop-color="#3840d5"/>
+    </linearGradient>
+  </defs>
+  <path d="M38 47V36a26 26 0 0 1 52 0v11" fill="none" stroke="#398aff" stroke-width="14"/>
+  <path d="M26 35h76c8 0 13 5 14 13l7 52c2 13-7 23-20 23H25c-13 0-22-10-20-23l7-52c1-8 6-13 14-13Z" fill="url(#bag)"/>
+  <path fill="white" d="M48 59c0-5 5-8 10-5l35 20c4 2 4 8 0 10l-35 20c-5 3-10 0-10-5Z"/>
+</svg>

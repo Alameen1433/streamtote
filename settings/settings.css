@@ -13,6 +13,7 @@
 body { margin: 0; font: inherit; }
 header, .layout { max-width: 1030px; margin: auto; padding: 0 32px; }
 header { display:flex; gap: 12px; align-items:center; height: 84px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 650; }
+header strong { font-size: 20px; letter-spacing: -.035em; }
 #status { margin-left: auto; font-size: 13px; color: var(--blue); }
 .layout { display:grid; grid-template-columns: 200px minmax(0,1fr); gap: 8%; padding-block: 54px; }
 h1,h2,h3,p { margin: 0; }

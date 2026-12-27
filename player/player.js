@@ -81,7 +81,8 @@ async function start() {
   if (!job) throw Error('Missing player session');
   const ext = extFromUrl(job.url, job.mime);
   const format = job.kind === 'file' ? ext : job.kind;
-  document.title = $('#title').textContent = job.title || 'Media Grabber';
+  $('#title').textContent = job.title || 'Streamtote';
+  document.title = job.title ? job.title + ' · Streamtote' : 'Streamtote';
   $('#source').textContent = new URL(job.pageUrl).hostname + ' · ' + format.toUpperCase();
   shaka.polyfill.installAll();
   const player = new shaka.Player();

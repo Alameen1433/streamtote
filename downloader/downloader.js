@@ -176,7 +176,7 @@ if (!job) {
   ui.stop.disabled = ui.cancel.disabled = true;
 } else {
   ui.title.value = job.title;
-  document.title = `Downloading: ${job.title}`;
+  document.title = `Downloading ${job.title} · Streamtote`;
   $('source').textContent = job.tracks.map(t => t.url).join('\n');
   ui.stop.addEventListener('click', () => active.forEach(worker => worker.stop()));
   ui.cancel.addEventListener('click', () => {

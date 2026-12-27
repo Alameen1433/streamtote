@@ -1,7 +1,7 @@
 :root { color-scheme: light dark; --accent: #1a73e8; --border: #8884; --muted: #888; }
 body { font: 14px/1.5 system-ui, sans-serif; margin: 0; }
 main { max-width: 640px; margin: 40px auto; padding: 0 20px; }
-h1 { font-size: 20px; }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.035em; }
 label { display: block; margin: 10px 0; color: var(--muted); font-size: 12px; }
 input, select { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border); border-radius: 6px; }
 .options { display: flex; gap: 16px; }
