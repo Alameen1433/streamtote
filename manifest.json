@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Streamtote — Video Downloader & Player",
   "short_name": "Streamtote",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Watch clean. Save anywhere. Play and download MP4, WebM, HLS and on-demand DASH videos, or record unprotected playback.",
   "minimum_chrome_version": "116",
   "permissions": [
