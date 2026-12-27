@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Media Grabber (personal)",
-  "version": "1.1.0",
-  "description": "Download direct MP4 and WebM files, save HLS and on-demand DASH streams as MP4, or record unprotected playback.",
+  "version": "1.2.0",
+  "description": "Watch or download MP4, WebM, HLS and on-demand DASH videos in a clean player, or record unprotected playback.",
   "minimum_chrome_version": "116",
   "permissions": [
     "webRequest",

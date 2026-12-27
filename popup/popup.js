@@ -1,7 +1,8 @@
+import { mediaJob, watch, download } from '../lib/actions.js';
 import { fetchDash } from '../lib/dash.js';
 import { fetchPlaylist } from '../lib/hls.js';
 import {
-  h, formatBytes, formatDuration, formatBitrate, safeName, fileNameFromUrl, extFromUrl,
+  h, formatBytes, formatDuration, formatBitrate, fileNameFromUrl, extFromUrl,
 } from '../lib/util.js';
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -82,52 +83,13 @@ function childUrls() {
 }
 
 // ---- actions ---------------------------------------------------------------
-async function downloadFile(item) {
-  const ext = extFromUrl(item.url, item.mime);
+async function launch(item, action) {
   try {
-    await chrome.downloads.download({
-      url: item.url,
-      filename: `${safeName(tab.title)}.${ext}`,
-      conflictAction: 'uniquify',
-    });
+    await action(mediaJob(item, analysis.get(item.url)?.pl, selected.get(item.url), tab));
     window.close();
-  } catch (e) {
-    showBanner(`Download failed: ${e.message}`, 'error');
+  } catch (error) {
+    showBanner(error.message, 'error');
   }
-}
-
-async function downloadStream(item) {
-  const a = analysis.get(item.url);
-  const pl = a && a.pl;
-  const tracks = [];
-  let quality = '';
-  if (pl?.type === 'dash') {
-    const index = selected.get(item.url) || 0;
-    const v = pl.variants[index];
-    quality = v.resolution ? v.resolution.split('x').pop() + 'p' : '';
-    tracks.push({ url: item.url, label: 'video', dashIndex: index });
-  } else if (pl && pl.type === 'master') {
-    const v = pl.variants[selected.get(item.url) || 0];
-    tracks.push({ url: v.url, label: 'video' });
-    quality = v.resolution ? v.resolution.split('x')[1] + 'p' : '';
-    const group = v.audio && pl.audioGroups[v.audio];
-    if (group && group.length) {
-      const r = group.find(x => x.default) || group[0];
-      if (r.url !== v.url) tracks.push({ url: r.url, label: 'audio' });
-    }
-  } else {
-    tracks.push({ url: item.url, label: 'video' });
-  }
-  const id = `job-${Date.now()}`;
-  await chrome.storage.session.set({
-    [id]: {
-      tracks,
-      title: safeName(tab.title) + (quality ? ` ${quality}` : ''),
-      pageUrl: item.pageUrl || tab.url,
-    },
-  });
-  await chrome.tabs.create({ url: chrome.runtime.getURL(`downloader/downloader.html#${id}`), index: tab.index + 1 });
-  window.close();
 }
 
 async function record(el, action) {
@@ -220,8 +182,12 @@ function itemRow(item) {
       h('button', {
         class: 'primary',
         disabled: !canDownload,
-        onclick: () => (item.kind !== 'file' ? downloadStream(item) : downloadFile(item)),
+        onclick: () => launch(item, download),
       }, 'Download'),
+      !drm && !state.drm && !/^audio\//i.test(item.mime) && h('button', {
+        disabled: !canDownload,
+        onclick: () => launch(item, watch),
+      }, 'Watch'),
       copyBtn));
 }
 
