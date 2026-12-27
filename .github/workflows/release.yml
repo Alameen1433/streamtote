@@ -43,5 +43,5 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "Streamtote $GITHUB_REF_NAME" --generate-notes \
-            --notes "Choose the ZIP for your browser and extract it. See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#build-and-install). Both packages are unsigned." \
+            --notes "Choose the ZIP for your browser and extract it. See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#install). Both packages are unsigned." \
             streamtote-chromium.zip streamtote-firefox.zip SHA256SUMS

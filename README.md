@@ -2,76 +2,53 @@
 
 # Streamtote
 
+[![CI](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml/badge.svg)](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Alameen1433/streamtote)](https://github.com/Alameen1433/streamtote/releases/latest)
+[![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+
 **Watch clean. Save anywhere.**
 
-Streamtote finds video and audio on the current page. Watch in a clean tab, download a file or save a stream as MP4. Playback and merging run locally in Chromium and Firefox, including Firefox for Android.
+Streamtote finds the video and audio on a page, plays it in a clean tab, and saves it as a file. It works in Chromium browsers, Firefox and Firefox for Android. Everything runs in your browser, with no account and no tracking.
 
-## What it does
+<img src="docs/popup.png" alt="Streamtote popup listing detected MP4, HLS and DASH videos with Download and Watch buttons" width="300">
 
-- **Finds media on the page.** It watches the tab's network requests (media, XHR/fetch) for:
-  - direct files: MP4, WebM, MKV, MOV, MP3, M4A, AAC, OGG, Opus, WAV, FLAC
-  - HLS playlists (`.m3u8`)
-  - DASH manifests (`.mpd`)
-  It also reads `<video>`/`<audio>` elements in every frame. The toolbar badge shows how many items it found on the tab.
-- **Downloads direct files** through the browser's download manager, named after the page title. It shows the size when the server reports one.
-- **Downloads on-demand DASH** as MP4. Choose a video quality from a single-period manifest. The extension picks the highest-bitrate audio when available. It supports common SegmentTemplate, SegmentTimeline, SegmentList and single-file layouts.
-- **Downloads HLS streams:**
-  - lets you pick a quality from a master playlist (resolution and bitrate, with an estimated size)
-  - fetches segments in parallel (1–16 at once, 6 by default) with retries
-  - decrypts **AES-128** segments (the standard HLS encryption where the playlist gives the key; this isn't DRM)
-  - remuxes MPEG-TS to **MP4** with the vendored mux.js, or keeps it as `.ts` if you choose
-  - joins **fMP4** streams (`EXT-X-MAP`) straight into an `.mp4`, and supports byte-range segments
-  - **live streams:** keeps recording new segments until you press *Stop & save*
-  - combines separate video and audio playlists into one MP4 using the default audio rendition
-  - *Stop & save* on a normal video saves the part downloaded so far
-  - the download page shows progress, segment count, size, speed and elapsed time, and you can rename the file
-- **Recording fallback.** For players whose source is a `blob:` URL (MediaSource) with no direct link to find, *Players on this page → Record* captures the playing element in real time with `captureStream()` + `MediaRecorder` and saves a `.webm` when you stop or the video ends.
-- **Sends Referer/Origin.** For its own requests it sends the page's Referer and Origin (a session rule through `declarativeNetRequest`), so CDNs that check those still serve the stream.
+## Features
 
-## What it doesn't do
+- **Finds media as you browse:** MP4, WebM and other direct files, HLS (`.m3u8`) and DASH (`.mpd`) streams.
+- **Saves streams as MP4:** pick a quality, and Streamtote downloads the segments and joins video and audio.
+- **Records live HLS streams** until you press **Stop & save**.
+- **Watches in a clean tab** with speed, quality, captions and resume, away from the page's overlays and pop-ups.
+- **Records playback** when no direct link can be found.
+- **Per-site rules:** detect automatically, only when you ask, or never.
 
-- **No DRM.** Widevine, PlayReady and FairPlay (EME) streams, and HLS `SAMPLE-AES` or vendor key formats, are detected and marked *Protected (DRM). This stream can't be saved.* There's no attempt to get around them, and recording is refused on protected players.
-- **DASH limits.** Live and multi-period DASH are unsupported. Manifests with ContentProtection are refused. MP4 export copies encoded samples, so codec support depends on the container and player.
-- **No site-specific adapters.** YouTube and similar sites, which split audio and video into ranged requests, aren't handled specially.
-- **Direct-file downloads don't send a Referer on desktop.** That's a limit of `chrome.downloads`, so a site that requires one may refuse. Use *Copy link* or *Record* in that case.
-- **Large HLS and DASH downloads live in memory** until they're saved. Several GB at once may be too much for the tab, and phones run out sooner.
+## Install
 
-## Build and install
+Download the ZIP for your browser from the [latest release](https://github.com/Alameen1433/streamtote/releases/latest) and extract it. The packages are unsigned and not yet in any browser store.
 
-Run `python3 build.py` from this folder. The script uses the Python standard library and the bundled media libraries. Both builds use the same source files. The Firefox manifest uses a background script and a stable add-on ID. Generated files in `dist/` are ignored by Git. Rebuild after making changes to the source.
-
-| Target | Unpacked folder | Unsigned archive |
+| Browser | Package | How to load it |
 |---|---|---|
-| Chromium 116+ | `dist/chromium/` | `dist/streamtote-chromium.zip` |
-| Firefox desktop 140+ and Android 142+ | `dist/firefox/` | `dist/streamtote-firefox.zip` |
+| Chrome, Edge, Brave and other Chromium 116+ | `streamtote-chromium.zip` | Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the extracted folder |
+| Firefox desktop 140+ | `streamtote-firefox.zip` | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `manifest.json` |
+| Firefox for Android 142+ | `streamtote-firefox.zip` | Needs a development setup for now. See [Firefox for Android](docs/DEVELOPMENT.md#firefox-for-android) |
 
-### Chromium
+Firefox removes temporary add-ons when it restarts. A permanent install on standard Firefox needs a version signed by Mozilla.
 
-Open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select `dist/chromium/`. If you originally loaded the project root, keep that installation and click **Reload**. Loading a second copy from a different directory creates a separate installation with its own settings.
+To build it yourself, see [Development](docs/DEVELOPMENT.md).
 
-### Firefox
+## Use
 
-Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Click **Reload** on the add-on after rebuilding. Refresh any open video pages in either browser so the updated scripts run.
+1. Open a page and **start playing** the video. Most players only request the stream once playback starts.
+2. Open Streamtote from the toolbar. On Android, use the Firefox menu, then **Extensions**.
+3. Choose a quality if one is offered, then **Download** or **Watch**.
+4. If a download tab opens, keep it open until the file is saved.
 
-Firefox removes temporary installations on restart. A permanent installation on standard Firefox requires Mozilla signing. The ZIP is unsigned and has not been submitted. See [temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) and [signing and distribution](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/).
+If nothing useful appears, use **Record** under *Players on this page*. It captures playback in real time and saves a `.webm`.
 
-### Firefox for Android
+**On Android**, Firefox asks you to confirm each save. **Save file** shows that prompt again if you dismiss it. Keep Firefox open while downloading, because Android can suspend background tabs.
 
-Android uses the same Firefox package. Open Streamtote from the Firefox menu under **Extensions**. For development, turn on **Remote debugging via USB** in Firefox Nightly's settings and run `npx web-ext run --target=firefox-android --source-dir dist/firefox --firefox-apk org.mozilla.fenix`.
+## Settings
 
-Firefox for Android does not support the `downloads` API, so every download opens the downloader page and ends with Firefox's own save prompt. **Save file** shows the prompt again if you dismiss it. Direct files stream to temporary browser storage, which is cleared when the downloader tab closes. Keep Firefox open while downloading because Android can suspend background tabs. The video context menu is unavailable.
-
-## How to use
-
-1. Open the page and **start playing** the video. Most players only request the stream once playback starts.
-2. Click the extension icon.
-   - **Found media:** pick a quality if one is offered, then **Download**. A direct file goes to Downloads; an HLS or DASH stream opens a download tab that fetches, merges and saves it.
-   - **Players on this page:** use **Record** when nothing usable appears above, then **Stop & save**.
-3. Keep the download tab open until it says *Done*.
-
-## Settings and website rules
-
-Open the sliders button in the popup. Changes save locally. The rule applies to the top-level hostname and its subdomains, including media loaded through embedded players and CDNs. A more specific rule takes precedence.
+Open the sliders button in the popup. Changes save locally. A site rule covers the hostname and its subdomains, including media loaded through embedded players and CDNs. A more specific rule takes precedence.
 
 - **Automatic** detects media as you browse. This is the default.
 - **Manual** waits for you. For a busy feed, add `x.com` as Manual and open the post you want. Select **Enable for 5 minutes** or **Detect on this tab** and play the video. Reload the post if the player already fetched the playlist. Temporary access survives a reload on the same hostname and ends when you pause detection, close the tab, or change hosts. Other tabs keep their own rules.
@@ -81,9 +58,9 @@ Where the browser offers its video context menu, **Detect this video** adds just
 
 **Current** shows visible players and associated media. The association between a blob player and the newest stream in its frame is approximate. **All detected** shows recent results. By default, up to 50 unpinned items stay in a tab and inactive items expire after five minutes. **Pin** protects an item until you clear the list or navigate. Pausing detection preserves items subject to expiry. Thumbnails use a video frame when available or the page's poster image.
 
-**Detection** also controls minimum known file size, audio and animated previews. The preview filter identifies muted looping videos of up to 30 seconds, so it can miss some previews or hide short clips. **Player** controls resume, speed, quality, autoplay and pausing the source. **Downloads** controls quality, parallel requests, TS conversion and filename patterns. For example, use `{site} - {title} {quality} {date}` without a file extension.
+**Detection** controls minimum known file size, audio and animated previews. The preview filter identifies muted looping videos of up to 30 seconds, so it can miss some previews or hide short clips. **Player** controls resume, speed, quality, autoplay and pausing the source. **Downloads** controls quality, parallel requests, TS conversion and filename patterns. For example, use `{site} - {title} {quality} {date}` without a file extension.
 
-## Watch in a clean tab
+### Watch tab
 
 Choose **Watch** beside a detected video. Streamtote opens the media in a separate extension tab and tries to pause the source player once playback starts. If autoplay is blocked, press Play. Keep the original page open if the site requires an active session.
 
@@ -93,15 +70,25 @@ Use the gear for speed, available qualities and audio languages. Captions appear
 
 Resume works on seekable videos with the same media URL. The extension saves up to 100 recent positions in local extension storage, keyed by a hash of the exact URL. Private windows skip resume. Player links are session-specific.
 
-## Server rate limits
+### Server rate limits
 
 If a stream server returns HTTP 429, the downloader pauses requests across that job's audio and video tracks. It honors Retry-After or increases the delay when the server gives no time. It then spaces requests and reduces parallelism. Watch also delays retries for streaming requests. A server can still refuse playback or downloads.
 
 If limits persist, pause other playback, wait for the server to allow requests again, then set **Settings → Downloads → Parallel downloads** to **1** before starting another job. A separate Watch tab and the original page can both generate additional traffic.
 
-## Permissions and why
+## Limitations
 
-| Permission | Used for |
+- **DRM is not supported.** Widevine, PlayReady, FairPlay and similar protected streams are detected and refused. Streamtote does not try to bypass them, and it won't record players it detects as protected. Standard AES-128 HLS, where the playlist itself supplies the key, isn't DRM and is supported.
+- **No site-specific support.** YouTube and similar sites that split playback into ranged requests aren't handled.
+- **DASH** works for on-demand, single-period manifests only.
+- **Long HLS and DASH videos are held in memory** until saved. Several GB may be too much for a tab, and phones run out sooner.
+- **Direct files on desktop are downloaded without a Referer**, so some sites refuse them. Try **Copy link** or **Record** instead.
+
+## Privacy
+
+Streamtote has no servers, analytics or accounts. Settings, detected media and resume positions stay in your browser. It only makes requests to the sites and servers the media comes from.
+
+| Permission | Why it's needed |
 |---|---|
 | `webRequest` + `<all_urls>` host access | Seeing media requests and their content type and size, and fetching playlists and segments across origins |
 | `declarativeNetRequestWithHostAccess` | Setting Referer/Origin on the extension's own requests only |
@@ -111,70 +98,28 @@ If limits persist, pause other playback, wait for the server to allow requests a
 | `alarms` | Expire old detections and temporary sessions |
 | `tabs` | Reading the active tab's title and URL for file names and Referer |
 
-Nothing leaves your browser except requests to the sites the media comes from.
+## Disclaimer
 
-## Files
+Streamtote is a general-purpose tool for media you own, media in the public domain or under a license that allows copying, and media you otherwise have permission or a legal right to save.
 
-```
-manifest.json            Chromium source manifest
-build.py                 builds both unpacked folders and ZIPs
-lib/api.js               promise-based browser API selection, Android check
-lib/temporary.js         disk-backed storage for direct files on Android
-background.js            service worker: request watching, per-tab list, Referer rules
-content/main-hook.js     page-world hook that notices EME/DRM use
-content/content.js       lists <video>/<audio> elements, runs the Record fallback
-popup/                   toolbar popup UI
-settings/                settings page and site rules
-lib/settings.js          preferences, hostname matching and quality selection
-player/                  standalone Watch tab
-lib/actions.js           shared Watch and Download actions
-vendor/shaka-player.ui.js  Shaka Player 5.4.0 (Apache-2.0, see vendor/shaka-LICENSE)
-vendor/shaka-controls.css  Shaka controls with the remote font removed
-downloader/              HLS and DASH download page (progress, stop, save)
-lib/dash.js              on-demand DASH parser
-lib/mp4.js               joins encoded video and audio
-vendor/mediabunny.min.mjs  Mediabunny 1.66.8 (MPL-2.0, see vendor/mediabunny-LICENSE)
-lib/m3u8.js              HLS playlist parser
-lib/rate-limit.js        shared cooldown and request pacing within a job
-lib/hls.js               HLS download engine (parallel fetch, AES-128, remux, live)
-lib/util.js              formatting and DOM helpers
-vendor/mux.min.js        mux.js 6.3.0 (Apache-2.0), TS → MP4 remuxing
-icons/
-```
+- **You are responsible for how you use it.** Copyright law and website terms differ by place and service. Check that you're allowed to save something before you do.
+- **Don't use it to infringe copyright**, redistribute other people's work without permission, or get around DRM, paywalls or other access controls.
+- **It hosts and supplies no content.** Streamtote only handles media that your browser can already reach.
+- **It is not affiliated with or endorsed by** any website, streaming service or browser vendor. Names and trademarks belong to their owners.
+- **It comes with no warranty.** To the extent the law allows, the authors and contributors aren't liable for claims, damages or losses arising from its use. See the [license](LICENSE).
 
-## CI and releases
+This section is general information, not legal advice.
 
-GitHub Actions runs CI on branch pushes and pull requests. It checks JavaScript syntax, builds and validates both browser packages, runs unit and browser tests, and uploads the two ZIPs and `SHA256SUMS` as a seven-day artifact.
+## License
 
-To release a new version, update the `version` in `manifest.json`, commit it and push the commit. Once CI passes, tag that commit and push the tag.
+Copyright (C) 2026 Al Ameen
 
-```bash
-version=$(node -p "require('./manifest.json').version")
-git tag -a "v$version" -m "Streamtote v$version"
-git push origin "v$version"
-```
+Streamtote is free software: you can redistribute it and modify it under the terms of the [GNU General Public License](LICENSE), version 3 or (at your option) any later version. If you distribute a modified version, you must share its source under the same license.
 
-The **Release** workflow accepts stable `vX.Y.Z` tags matching the manifest. It reruns CI, verifies the tested archives, then publishes a GitHub release with generated notes, both ZIPs and SHA-256 checksums. Browser store submission and signing remain manual.
+Bundled libraries keep their own licenses:
 
-For a rehearsal, choose **Actions → Release → Run workflow** on the desired branch. Manual runs test the packages and artifact handoff and skip publication.
-
-## Tests
-
-Run `node --test rate-limit-test.mjs` to check retry delays, shared cooldowns and cancellation.
-
-Use Node.js 24, Python 3, FFmpeg and FFprobe. Install the pinned test dependency and its browser binaries, then build the test packages.
-
-```bash
-npm ci --ignore-scripts
-npx --no-install playwright-core install --no-shell chromium firefox
-npm run build
-```
-
-- Run `node browser-test.cjs` for the Chromium build. Set `CHROME` to a Chromium executable if needed.
-- Run `node browser-test.cjs --firefox` for the Firefox build. Set `FIREFOX` to a Playwright Firefox binary if needed. The test uses WebDriver BiDi on loopback and opts into Firefox system access for extension pages only in a disposable test profile. It checks detection, settings, site blocking, playback and file downloads.
-
-The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, simulates HTTP 429 with a Retry-After header, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
-
-The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
-
-Only save media you have the right to keep.
+| Library | License |
+|---|---|
+| [Shaka Player](https://github.com/shaka-project/shaka-player) 5.4.0 | [Apache-2.0](vendor/shaka-LICENSE) |
+| [mux.js](https://github.com/videojs/mux.js) 6.3.0 | [Apache-2.0](vendor/mux.js-LICENSE) |
+| [Mediabunny](https://www.npmjs.com/package/mediabunny/v/1.66.8) 1.66.8 | [MPL-2.0](vendor/mediabunny-LICENSE) |

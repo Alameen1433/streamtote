@@ -24,7 +24,8 @@ def build(target):
     output = DIST / target
     output.mkdir(parents=True, exist_ok=True)
     files = {"manifest.json": (json.dumps(manifest, indent=2) + "\n").encode(),
-             "background.js": (ROOT / "background.js").read_bytes()}
+             "background.js": (ROOT / "background.js").read_bytes(),
+             "LICENSE": (ROOT / "LICENSE").read_bytes()}
     for folder in SOURCES:
         for source in sorted((ROOT / folder).iterdir()):
             if source.is_file() and (source.suffix in {".js", ".mjs", ".html", ".css", ".png"}
