@@ -1,6 +1,10 @@
-# Media Grabber (personal)
+<img src="icons/icon128.png" alt="" width="72" height="72">
 
-A small Manifest V3 Chrome extension, built for personal use, that finds the video and audio on the page you're on and saves it. It works along the same lines as FetchV: it watches network traffic and does all the downloading and merging locally in your browser.
+# Streamtote
+
+**Watch clean. Save anywhere.**
+
+Streamtote finds video and audio on the current page. Watch in a clean tab, download a file or save a stream as MP4. Playback and merging run locally in Chromium and Firefox desktop.
 
 ## What it does
 
@@ -9,7 +13,7 @@ A small Manifest V3 Chrome extension, built for personal use, that finds the vid
   - HLS playlists (`.m3u8`)
   - DASH manifests (`.mpd`)
   It also reads `<video>`/`<audio>` elements in every frame. The toolbar badge shows how many items it found on the tab.
-- **Downloads direct files** through Chrome's download manager, named after the page title. It shows the size when the server reports one.
+- **Downloads direct files** through the browser's download manager, named after the page title. It shows the size when the server reports one.
 - **Downloads on-demand DASH** as MP4. Choose a video quality from a single-period manifest. The extension picks the highest-bitrate audio when available. It supports common SegmentTemplate, SegmentTimeline, SegmentList and single-file layouts.
 - **Downloads HLS streams:**
   - lets you pick a quality from a master playlist (resolution and bitrate, with an estimated size)
@@ -32,15 +36,24 @@ A small Manifest V3 Chrome extension, built for personal use, that finds the vid
 - **Direct-file downloads don't send a Referer.** That's a limit of `chrome.downloads`, so a site that requires one may refuse. Use *Copy link* or *Record* in that case.
 - **Large HLS and DASH downloads live in memory** until they're saved. Several GB at once may be too much for the tab.
 
-## Install (load unpacked)
+## Build and install
 
-1. Keep this project folder somewhere permanent. Chrome loads it from that folder each time.
-2. Open `chrome://extensions` (on Chromium, Brave or Edge, the same page works).
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the `video-downloader-extension` folder (the one with `manifest.json` in it).
-5. Pin the extension from the puzzle-piece menu so the icon stays visible.
+Run `python3 build.py` from this folder. The script uses the Python standard library and the bundled media libraries. Both builds use the same source files. The Firefox manifest uses a background script and a stable add-on ID. Generated files in `dist/` are ignored by Git. Rebuild after making changes to the source.
 
-After editing the code, press the reload ↻ button on the extension's card. You need Chrome 116 or newer.
+| Target | Unpacked folder | Unsigned archive |
+|---|---|---|
+| Chromium 116+ | `dist/chromium/` | `dist/streamtote-chromium.zip` |
+| Firefox desktop 140+ | `dist/firefox/` | `dist/streamtote-firefox.zip` |
+
+### Chromium
+
+Open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select `dist/chromium/`. If you originally loaded the project root, keep that installation and click **Reload**. Loading a second copy from a different directory creates a separate installation with its own settings.
+
+### Firefox
+
+Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Click **Reload** on the add-on after rebuilding. Refresh any open video pages in either browser so the updated scripts run.
+
+Firefox removes temporary installations on restart. A permanent installation on standard Firefox requires Mozilla signing. The ZIP is unsigned and has not been submitted. See [temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) and [signing and distribution](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/).
 
 ## How to use
 
@@ -58,7 +71,7 @@ Open the sliders button in the popup. Changes save locally. The rule applies to 
 - **Manual** waits for you. For a busy feed, add `x.com` as Manual and open the post you want. Select **Enable for 5 minutes** or **Detect on this tab** and play the video. Reload the post if the player already fetched the playlist. Temporary access survives a reload on the same hostname and ends when you pause detection, close the tab, or change hosts. Other tabs keep their own rules.
 - **Blocked** clears detected media and prevents new detections until the rule changes. This controls the extension, not the site's network traffic.
 
-Where Chrome offers its video context menu, **Detect this video** adds just the direct URL on Manual sites. For a blob player, this starts a five-minute detection window on a paused Manual tab. A blob URL alone does not identify a playlist. Use **Pause detection** to keep existing results without collecting more.
+Where the browser offers its video context menu, **Detect this video** adds just the direct URL on Manual sites. For a blob player, this starts a five-minute detection window on a paused Manual tab. A blob URL alone does not identify a playlist. Use **Pause detection** to keep existing results without collecting more.
 
 **Current** shows visible players and associated media. The association between a blob player and the newest stream in its frame is approximate. **All detected** shows recent results. By default, up to 50 unpinned items stay in a tab and inactive items expire after five minutes. **Pin** protects an item until you clear the list or navigate. Pausing detection preserves items subject to expiry. Thumbnails use a video frame when available or the page's poster image.
 
@@ -66,7 +79,7 @@ Where Chrome offers its video context menu, **Detect this video** adds just the 
 
 ## Watch in a clean tab
 
-Choose **Watch** beside a detected video. Media Grabber opens the media in a separate extension tab and tries to pause the source player once playback starts. If autoplay is blocked, press Play. Keep the original page open if the site requires an active session.
+Choose **Watch** beside a detected video. Streamtote opens the media in a separate extension tab and tries to pause the source player once playback starts. If autoplay is blocked, press Play. Keep the original page open if the site requires an active session.
 
 The player streams the media directly. Page overlays and pop-ups stay on the original page. Ads embedded in the stream still play. Expiring links, unsupported codecs and server restrictions can prevent playback.
 
@@ -97,7 +110,9 @@ Nothing leaves your browser except requests to the sites the media comes from.
 ## Files
 
 ```
-manifest.json
+manifest.json            Chromium source manifest
+build.py                 builds both unpacked folders and ZIPs
+lib/api.js               promise-based browser API selection
 background.js            service worker: request watching, per-tab list, Referer rules
 content/main-hook.js     page-world hook that notices EME/DRM use
 content/content.js       lists <video>/<audio> elements, runs the Record fallback
@@ -124,7 +139,12 @@ icons/
 
 Run `node --test rate-limit-test.mjs` to check retry delays, shared cooldowns and cancellation.
 
-Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, simulates HTTP 429 with a Retry-After header, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
+Build first. Use Node.js 22.4+ with playwright-core available, matching browser binaries, and FFmpeg and FFprobe on PATH.
+
+- Run `node browser-test.cjs` for the Chromium build. Set `CHROME` to a Chromium executable if needed.
+- Run `node browser-test.cjs --firefox` for the Firefox build. Set `FIREFOX` to a Playwright Firefox binary if needed. The test uses WebDriver BiDi on loopback and opts into Firefox system access for extension pages only in a disposable test profile. It checks detection, settings, site blocking, playback and file downloads.
+
+The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, simulates HTTP 429 with a Retry-After header, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
 
 The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
 
