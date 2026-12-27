@@ -50,6 +50,16 @@ After editing the code, press the reload ↻ button on the extension's card. You
    - **Players on this page:** use **Record** when nothing usable appears above, then **Stop & save**.
 3. Keep the download tab open until it says *Done*.
 
+## Watch in a clean tab
+
+Choose **Watch** beside a detected video. Media Grabber opens the media in a separate extension tab and tries to pause the source player once playback starts. If autoplay is blocked, press Play. Keep the original page open if the site requires an active session.
+
+The player streams the media directly. Page overlays and pop-ups stay on the original page. Ads embedded in the stream still play. Expiring links, unsupported codecs and server restrictions can prevent playback.
+
+Use the gear for speed, available qualities and audio languages. Captions appear when the stream supplies supported tracks. Fullscreen and picture-in-picture depend on browser support. **Download** uses the displayed resolution when it matches an available option, otherwise the popup selection. Downloads use the default audio track.
+
+Resume works on seekable videos with the same media URL. The extension saves up to 100 recent positions in local extension storage, keyed by a hash of the exact URL. Private windows skip resume. Player links are session-specific.
+
 ## Permissions and why
 
 | Permission | Used for |
@@ -57,7 +67,7 @@ After editing the code, press the reload ↻ button on the extension's card. You
 | `webRequest` + `<all_urls>` host access | Seeing media requests and their content type and size, and fetching playlists and segments across origins |
 | `declarativeNetRequestWithHostAccess` | Setting Referer/Origin on the extension's own requests only |
 | `downloads` | Saving files |
-| `storage` | Per-tab list of found media (session storage, cleared when the browser closes) |
+| `storage` | Session media lists and playback jobs, plus local resume positions |
 | `tabs` | Reading the active tab's title and URL for file names and Referer |
 
 Nothing leaves your browser except requests to the sites the media comes from.
@@ -70,6 +80,10 @@ background.js            service worker: request watching, per-tab list, Referer
 content/main-hook.js     page-world hook that notices EME/DRM use
 content/content.js       lists <video>/<audio> elements, runs the Record fallback
 popup/                   toolbar popup UI
+player/                  standalone Watch tab
+lib/actions.js           shared Watch and Download actions
+vendor/shaka-player.ui.js  Shaka Player 5.4.0 (Apache-2.0, see vendor/shaka-LICENSE)
+vendor/shaka-controls.css  Shaka controls with the remote font removed
 downloader/              HLS and DASH download page (progress, stop, save)
 lib/dash.js              on-demand DASH parser
 lib/mp4.js               joins encoded video and audio
@@ -83,7 +97,7 @@ icons/
 
 ## Browser smoke test
 
-Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, exercises the popup and download page, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
+Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, exercises both popup and player downloads, playback, pause handoff and resume, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
 
 The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
 
