@@ -1,3 +1,4 @@
+import { RequestGate } from '../lib/rate-limit.js';
 import { readSettings } from '../lib/settings.js';
 import { fetchDash } from '../lib/dash.js';
 import { combineMp4 } from '../lib/mp4.js';
@@ -77,12 +78,13 @@ async function saveFile(parts, mime, filename) {
   }
 }
 
-async function runTrack(track, index, progress) {
+async function runTrack(track, index, progress, gate) {
   const count = progress.length;
   ui.stop.disabled = ui.cancel.disabled = false;
   const prefix = count > 1 ? `${track.label}: ` : '';
   const started = Date.now();
   const current = new HlsDownload({
+    gate,
     playlist: track.playlist,
     url: track.url,
     threads: Math.ceil(+ui.threads.value / count),
@@ -109,6 +111,8 @@ async function runTrack(track, index, progress) {
         p.speed ? `${formatBytes(p.speed)}/s` : '',
         elapsed,
       ].filter(Boolean).join(' · ');
+      if (gate.until > Date.now()) return;
+      if (gate.spacing && !p.live) setStatus('Downloading at a reduced rate after HTTP 429…');
       if (p.live) setStatus(`${prefix}Recording live stream… press Stop & save when you're done.`);
     },
   });
@@ -137,7 +141,12 @@ async function start() {
     }
     const progress = tracks.map(() => ({ live: false, done: 0, total: 1, bytes: 0, speed: 0 }));
     setStatus(combined ? 'Downloading media tracks…' : 'Downloading…');
-    const files = await Promise.all(tracks.map((track, i) => runTrack(track, i, progress)));
+    const gate = new RequestGate(delay => {
+      const message = `Server rate limit (HTTP 429). Retrying in ${Math.ceil(delay / 1000)}s at a slower rate…`;
+      setStatus(message);
+      log(message);
+    });
+    const files = await Promise.all(tracks.map((track, i) => runTrack(track, i, progress, gate)));
     ui.stop.disabled = true;
     setStatus('Preparing file…');
     const out = combined ? await combineMp4(files, signal) : files[0];
