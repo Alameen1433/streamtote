@@ -50,6 +50,20 @@ After editing the code, press the reload ↻ button on the extension's card. You
    - **Players on this page:** use **Record** when nothing usable appears above, then **Stop & save**.
 3. Keep the download tab open until it says *Done*.
 
+## Settings and website rules
+
+Open the sliders button in the popup. Changes save locally. The rule applies to the top-level hostname and its subdomains, including media loaded through embedded players and CDNs. A more specific rule takes precedence.
+
+- **Automatic** detects media as you browse. This is the default.
+- **Manual** waits for you. For a busy feed, add `x.com` as Manual and open the post you want. Select **Enable for 5 minutes** or **Detect on this tab** and play the video. Reload the post if the player already fetched the playlist. Temporary access survives a reload on the same hostname and ends when you pause detection, close the tab, or change hosts. Other tabs keep their own rules.
+- **Blocked** clears detected media and prevents new detections until the rule changes. This controls the extension, not the site's network traffic.
+
+Where Chrome offers its video context menu, **Detect this video** adds just the direct URL on Manual sites. For a blob player, this starts a five-minute detection window on a paused Manual tab. A blob URL alone does not identify a playlist. Use **Pause detection** to keep existing results without collecting more.
+
+**Current** shows visible players and associated media. The association between a blob player and the newest stream in its frame is approximate. **All detected** shows recent results. By default, up to 50 unpinned items stay in a tab and inactive items expire after five minutes. **Pin** protects an item until you clear the list or navigate. Pausing detection preserves items subject to expiry. Thumbnails use a video frame when available or the page's poster image.
+
+**Detection** also controls minimum known file size, audio and animated previews. The preview filter identifies muted looping videos of up to 30 seconds, so it can miss some previews or hide short clips. **Player** controls resume, speed, quality, autoplay and pausing the source. **Downloads** controls quality, parallel requests, TS conversion and filename patterns. For example, use `{site} - {title} {quality} {date}` without a file extension.
+
 ## Watch in a clean tab
 
 Choose **Watch** beside a detected video. Media Grabber opens the media in a separate extension tab and tries to pause the source player once playback starts. If autoplay is blocked, press Play. Keep the original page open if the site requires an active session.
@@ -67,7 +81,9 @@ Resume works on seekable videos with the same media URL. The extension saves up 
 | `webRequest` + `<all_urls>` host access | Seeing media requests and their content type and size, and fetching playlists and segments across origins |
 | `declarativeNetRequestWithHostAccess` | Setting Referer/Origin on the extension's own requests only |
 | `downloads` | Saving files |
-| `storage` | Session media lists and playback jobs, plus local resume positions |
+| `storage` | Session media lists and playback jobs, plus local preferences and resume positions |
+| `contextMenus` | Detect a video from the browser context menu |
+| `alarms` | Expire old detections and temporary sessions |
 | `tabs` | Reading the active tab's title and URL for file names and Referer |
 
 Nothing leaves your browser except requests to the sites the media comes from.
@@ -80,6 +96,8 @@ background.js            service worker: request watching, per-tab list, Referer
 content/main-hook.js     page-world hook that notices EME/DRM use
 content/content.js       lists <video>/<audio> elements, runs the Record fallback
 popup/                   toolbar popup UI
+settings/                settings page and site rules
+lib/settings.js          preferences, hostname matching and quality selection
 player/                  standalone Watch tab
 lib/actions.js           shared Watch and Download actions
 vendor/shaka-player.ui.js  Shaka Player 5.4.0 (Apache-2.0, see vendor/shaka-LICENSE)
@@ -97,7 +115,7 @@ icons/
 
 ## Browser smoke test
 
-Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, exercises both popup and player downloads, playback, pause handoff and resume, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
+Run `node browser-test.cjs` from this folder with playwright-core available to Node and FFmpeg and FFprobe on PATH. Set CHROME to a Chromium executable if needed. The test creates temporary local fixtures and a fresh profile, opens an embedded player, checks website rules, limits and filters, exercises both popup and player downloads, playback, pause handoff and resume, checks the protected DASH warning, decodes each output and compares direct files byte for byte. It does not contact a streaming service.
 
 The bundled Mediabunny module is unmodified. [Source package](https://www.npmjs.com/package/mediabunny/v/1.66.8).
 
