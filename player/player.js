@@ -1,8 +1,10 @@
+import { readSettings, qualityIndex } from '../lib/settings.js';
 import { download } from '../lib/actions.js';
 import { extFromUrl } from '../lib/util.js';
 
 const $ = selector => document.querySelector(selector);
 const video = $('video');
+const prefs = await readSettings();
 const id = location.hash.slice(1);
 const job = id.startsWith('player-') && (await chrome.storage.session.get(id))[id];
 const prepared = new Map();
@@ -22,7 +24,10 @@ async function prepare(url) {
 
 // Keep a bounded watch history locally without storing source URLs or tokens.
 async function resumePosition() {
-  if (chrome.extension.inIncognitoContext) return null;
+  if (!prefs.resume || chrome.extension.inIncognitoContext) return null;
+  chrome.storage.local.onChanged.addListener(changes => {
+    if (changes.settings) prefs.resume = changes.settings.newValue.resume;
+  });
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(job.url));
   const key = 'position-' + Array.from(new Uint8Array(digest)).join('-');
   const storage = chrome.storage.local;
@@ -33,7 +38,7 @@ async function resumePosition() {
   }
   let last = 0;
   function save() {
-    if (!Number.isFinite(video.duration) || !video.played.length) return;
+    if (!prefs.resume || !Number.isFinite(video.duration) || !video.played.length) return;
     const time = video.currentTime;
     last = Date.now();
     if (video.ended || time < 1 || video.duration - time < Math.min(5, video.duration / 10)) {
@@ -88,8 +93,10 @@ async function start() {
   const mime = { dash: 'application/dash+xml', hls: 'application/x-mpegurl' }[job.kind]
     || (/^video\//i.test(job.mime) ? job.mime : { mp4: 'video/mp4', webm: 'video/webm' }[ext]);
   await player.load(job.url, await resumePosition(), mime);
-  const height = job.options[job.choice]?.height;
-  if (job.manual && height) {
+  video.playbackRate = prefs.speed;
+  const choice = job.manual ? job.choice : qualityIndex(job.options, prefs.quality);
+  const height = job.options[choice]?.height;
+  if ((job.manual || prefs.quality !== 'auto') && height) {
     const track = player.getVideoTracks().find(t => t.height === height);
     if (track) {
       player.configure('abr.enabled', false);
@@ -106,13 +113,13 @@ async function start() {
       alert('Could not start download. ' + error.message);
     }
   };
-  video.addEventListener('playing', () => {
+  if (prefs.pause) video.addEventListener('playing', () => {
     chrome.tabs.sendMessage(job.sourceTab, { type: 'pauseSource', url: job.url },
       { frameId: job.frameId ?? 0 }).catch(() => {});
   }, { once: true });
   video.addEventListener('play', () => document.body.classList.add('playing'));
   video.addEventListener('pause', () => document.body.classList.remove('playing'));
-  await video.play().catch(() => {}); // Browser autoplay policy may require a click.
+  if (prefs.autoplay) await video.play().catch(() => {}); // Browser autoplay policy may require a click.
 }
 
 start().catch(fail);

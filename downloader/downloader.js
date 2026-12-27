@@ -1,3 +1,4 @@
+import { readSettings } from '../lib/settings.js';
 import { fetchDash } from '../lib/dash.js';
 import { combineMp4 } from '../lib/mp4.js';
 import { HlsDownload, DrmError } from '../lib/hls.js';
@@ -17,7 +18,9 @@ let controller;
 const active = new Set();
 const dash = job?.tracks[0]?.dashIndex !== undefined;
 const combined = dash || job?.tracks.length > 1;
-if (combined) ui.format.value = 'mp4';
+const prefs = await readSettings();
+ui.threads.value = prefs.threads;
+ui.format.value = combined ? 'mp4' : prefs.format;
 let running = false;
 
 function log(msg) {
