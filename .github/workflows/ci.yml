@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check JavaScript syntax
+        run: |
+          git ls-files -z '*.js' '*.mjs' '*.cjs' | xargs -0 -n 1 node --check
+      - name: Build and validate packages
+        run: |
+          python3 build.py
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 verify-build.py --tag "$GITHUB_REF_NAME"
+          else
+            python3 verify-build.py
+          fi
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Install FFmpeg and Playwright browsers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npx --no-install playwright-core install --with-deps --no-shell chromium firefox
+      - name: Test Chromium
+        run: npm run test:chromium
+      - name: Test Firefox
+        run: npm run test:firefox
+      - name: Check archive digests
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: streamtote-packages
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/streamtote-chromium.zip
+            dist/streamtote-firefox.zip
+            dist/SHA256SUMS
