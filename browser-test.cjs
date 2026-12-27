@@ -1,7 +1,7 @@
 const { chromium } = require('playwright-core');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const dir = fs.mkdtempSync('/tmp/grabber-');
+const dir = fs.mkdtempSync('/tmp/streamtote-');
 const output = dir+'/downloads';
 fs.mkdirSync(output);
 const run = (args, cmd='ffmpeg') => require('node:child_process').execFileSync(cmd,['-v','error',...args],{cwd:dir});
@@ -61,9 +61,16 @@ async function main(){
   fs.writeFileSync(dir+'/movie.mpd',mpd.replace('</Period>',
     '<AdaptationSet contentType="audio"><Representation bandwidth="1"><SegmentList><SegmentURL media="audio-00001.m4a"/></SegmentList></Representation></AdaptationSet></Period>'));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  if (process.argv.includes('--firefox')) {
+    return require('./firefox-test.cjs')({
+      dir, output, run, root: 'http://127.0.0.1:'+server.address().port,
+      resetLimit() { limitedAt = retriedAt = 0; },
+      checkLimit() { assert(retriedAt-limitedAt >= 1950, 'Firefox ignored Retry-After'); },
+    });
+  }
   const ctx = await chromium.launchPersistentContext('',{
     executablePath:process.env.CHROME, channel:'chromium', headless:true, downloadsPath:output,
-    args:['--disable-extensions-except='+process.cwd(),'--load-extension='+process.cwd()]
+    args:['--disable-extensions-except='+process.cwd()+'/dist/chromium','--load-extension='+process.cwd()+'/dist/chromium']
   });
   try {
     ctx.setDefaultTimeout(7000);
@@ -99,7 +106,7 @@ async function main(){
     await options.locator('#domain').fill('https://127.0.0.1/path');
     await options.locator('#add button').click();
     await options.locator('.rule').waitFor();
-    if (process.env.SCREENSHOTS) await options.screenshot({path:'/tmp/mg-settings.png'});
+    if (process.env.SCREENSHOTS) await options.screenshot({path:'/tmp/streamtote-settings.png'});
     await options.setViewportSize({width:360,height:720});
     for (const link of await options.locator('nav a').all()) {
       await link.click();
@@ -110,7 +117,7 @@ async function main(){
     let popup = await openPopup();
     assert.equal(await popup.locator('#mode').inputValue(),'manual');
     assert.equal(await popup.locator('li').count(),0);
-    if (process.env.SCREENSHOTS) await popup.screenshot({path:'/tmp/mg-manual.png',clip:{x:0,y:0,width:380,height:220}});
+    if (process.env.SCREENSHOTS) await popup.screenshot({path:'/tmp/streamtote-manual.png',clip:{x:0,y:0,width:380,height:220}});
     await popup.locator('[data-duration=five]').click();
     await popup.getByText('direct.webm').waitFor();
     await popup.locator('#current').click();
@@ -204,7 +211,7 @@ async function main(){
       assert.equal(await popup.getByText(/bbb_30fps|audio-00001/).count(),0);
       assert.equal(await row('episode_19.m4v').count(),1);
       assert.equal(await popup.locator('li .name').first().innerText(),'direct.webm');
-      if (process.env.SCREENSHOTS && file === 'index.m3u8') await popup.screenshot({path:'/tmp/mg-found.png',clip:{x:0,y:0,width:380,height:560}});
+      if (process.env.SCREENSHOTS && file === 'index.m3u8') await popup.screenshot({path:'/tmp/streamtote-found.png',clip:{x:0,y:0,width:380,height:560}});
       const stream = !file.startsWith('direct');
       limitedAt = retriedAt = 0;
       let player;
