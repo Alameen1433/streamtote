@@ -2,12 +2,13 @@
 // elements to the service worker and records an element on request
 // (the fallback for players whose real source is a blob: URL).
 (() => {
+  let enabled = false;
   let nextId = 1;
   let lastReport = '';
   const recorders = new Map(); // element id -> { rec, chunks, started }
 
   window.addEventListener('message', e => {
-    if (e.source === window && e.data && e.data.__mediaGrabber === 'eme') {
+    if (enabled && e.source === window && e.data && e.data.__mediaGrabber === 'eme') {
       chrome.runtime.sendMessage({ type: 'drm', keySystem: e.data.keySystem }).catch(() => {});
       scheduleScan();
     }
@@ -22,9 +23,31 @@
     return el.hasAttribute('data-mg-drm') || !!el.mediaKeys;
   }
 
+  const visible = new WeakSet();
+  const visibility = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && entry.intersectionRect.width && entry.intersectionRect.height)
+        visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+    scheduleScan();
+  });
+  const observed = new Set();
+
   function scan() {
+    if (!enabled) return;
+    for (const el of observed) {
+      if (!el.isConnected) {
+        observed.delete(el);
+        visibility.unobserve(el);
+      }
+    }
     const list = [];
     for (const el of document.querySelectorAll('video, audio')) {
+      if (!observed.has(el)) {
+        observed.add(el);
+        visibility.observe(el);
+      }
       const src = el.currentSrc || el.src || '';
       if (!src && !el.srcObject && !recorders.has(el.dataset.mgId)) continue;
       const id = idOf(el);
@@ -38,7 +61,10 @@
         height: el.videoHeight || 0,
         drm: isProtected(el),
         recording: recorders.has(id) ? recorders.get(id).started : 0,
-        title: document.title || location.hostname,
+        visible: visible.has(el),
+        playing: !el.paused && !el.ended,
+        animated: el.loop && el.muted && el.duration > 0 && el.duration <= 30,
+        poster: /^https?:/i.test(el.poster) ? el.poster : '',
       });
     }
     const json = JSON.stringify(list);
@@ -49,17 +75,31 @@
 
   let scanTimer = null;
   function scheduleScan() {
-    if (!scanTimer) scanTimer = setTimeout(() => {
+    if (enabled && !scanTimer) scanTimer = setTimeout(() => {
       scanTimer = null;
       scan();
     }, 400);
   }
 
-  for (const ev of ['loadedmetadata', 'play', 'emptied', 'durationchange']) {
+  for (const ev of ['loadedmetadata', 'play', 'pause', 'volumechange', 'emptied', 'durationchange']) {
     document.addEventListener(ev, scheduleScan, true);
   }
-  new MutationObserver(scheduleScan).observe(document, { childList: true, subtree: true });
-  scheduleScan();
+  const observer = new MutationObserver(scheduleScan);
+  function setDetection(on) {
+    enabled = on;
+    lastReport = '';
+    observer.disconnect();
+    visibility.disconnect();
+    observed.clear();
+    if (!enabled) return;
+    observer.observe(document, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['src', 'loop', 'poster'] });
+    scan();
+  }
+  let initialized = false;
+  chrome.runtime.sendMessage({ type: 'detectionStatus' }).then(result => {
+    if (!initialized) setDetection(result.enabled);
+  }).catch(() => {});
 
   // ---- recording fallback ----------------------------------------------
   function pickMime() {
@@ -125,6 +165,24 @@
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type === 'detection') {
+      initialized = true;
+      setDetection(msg.enabled);
+      sendResponse({});
+      return;
+    }
+    if (msg.type === 'preview') {
+      const el = [...observed].find(v => v.dataset.mgId === msg.id);
+      if (!enabled || !el?.videoWidth || isProtected(el)) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = Math.min(240, Math.round(160 * el.videoHeight / el.videoWidth));
+        canvas.getContext('2d').drawImage(el, 0, 0, canvas.width, canvas.height);
+        sendResponse({ image: canvas.toDataURL('image/jpeg', .7) });
+      } catch { sendResponse({}); }
+      return;
+    }
     if (msg.type === 'pauseSource') {
       const playing = [...document.querySelectorAll('video')].filter(v =>
         !v.paused && !isProtected(v) && !recorders.has(v.dataset.mgId));

@@ -1,65 +1,226 @@
+import { defaults, readSettings, hostname, modeFor } from './lib/settings.js';
 // Service worker: watches network traffic for media, keeps a per-tab list,
 // and sets Referer/Origin headers for the extension's own fetches so that
 // CDNs that check them still serve playlists and segments.
 
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|ogv|flv|avi|mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:$|[?#])/i;
 const SEGMENT_EXT = /\.(ts|m4s|cmfv|cmfa|m4f|m4i)(?:$|[?#])/i;
-const MIN_FILE_SIZE = 64 * 1024; // ignore tiny media (beacons, UI sounds)
-
-// ---- state --------------------------------------------------------------
-// tabs[tabId] = { items: {url: item}, elements: {frameId: [...]}, drm: string|null }
 let tabs = {};
-const ready = chrome.storage.session.get('tabs').then(r => { tabs = r.tabs || {}; });
-let saveTimer = null;
+let settings;
+const ready = Promise.all([
+  chrome.storage.session.get('tabs'), readSettings(), chrome.tabs.query({}),
+]).then(([session, prefs, open]) => {
+  settings = prefs;
+  for (const tab of open) {
+    const host = hostname(tab.url || '');
+    if (!host) continue;
+    const saved = session.tabs?.[tab.id];
+    tabs[tab.id] = saved?.host === host ? saved : fresh(host);
+  }
+  chrome.alarms.create('prune', { periodInMinutes: 1 });
+});
 
+let saveTimer;
 function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => chrome.storage.session.set({ tabs }), 250);
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    chrome.storage.session.set({ tabs });
+  }, 200);
 }
 
-function tabState(tabId) {
-  return (tabs[tabId] ||= { items: {}, elements: {}, drm: null });
+function fresh(host, until = 0) {
+  return { host, until, items: {}, elements: {}, drm: null, excluded: [] };
+}
+
+function enabled(t) {
+  const mode = modeFor(t?.host, settings);
+  return mode === 'automatic' || (mode === 'manual' && (t.until === -1 || t.until > Date.now()));
 }
 
 function updateBadge(tabId) {
   const t = tabs[tabId];
-  const n = t ? Object.keys(t.items).length : 0;
-  chrome.action.setBadgeBackgroundColor({ tabId, color: t && t.drm ? '#b3261e' : '#1a73e8' }).catch(() => {});
+  const n = Object.keys(t?.items || {}).length;
+  chrome.action.setBadgeBackgroundColor({ tabId, color: t?.drm ? '#b3261e' : '#1a73e8' }).catch(() => {});
   chrome.action.setBadgeText({ tabId, text: n ? String(n) : '' }).catch(() => {});
 }
 
-function resetTab(tabId) {
-  delete tabs[tabId];
-  save();
-  updateBadge(tabId);
+function syncPage(id) {
+  chrome.tabs.sendMessage(Number(id), { type: 'detection', enabled: enabled(tabs[id]) }).catch(() => {});
 }
 
-function addItem(tabId, item) {
-  const t = tabState(tabId);
-  // Some DASH players fetch fragments named e.g. bbb_3840x2160_12000k_19.m4v.
-  // Avoid growing tab storage on every request, while keeping standalone M4V files.
+function allowed(item) {
+  if (!settings.audio && (item.tag === 'audio' || /^audio\//i.test(item.mime) ||
+    /\.(mp3|m4a|aac|oga|opus|wav|flac)(?:[?#]|$)/i.test(item.url))) return false;
+  if (!settings.animated && item.animated) return false;
+  return !item.size || item.size >= settings.minSize * 1024;
+}
+
+function pauseDetection(id) {
+  const t = tabs[id];
+  t.until = 0;
+  for (const item of Object.values(t.items)) {
+    if (item.active) item.last = Date.now();
+    item.active = false;
+  }
+  t.elements = {};
+  syncPage(id);
+  save();
+}
+
+function prune(id) {
+  const t = tabs[id];
+  if (!t) return;
+  const now = Date.now();
+  if (t.until > 0 && t.until <= now) {
+    pauseDetection(id);
+  }
+  // A MediaSource player exposes only a blob URL. Keep the newest manifest
+  // in each playing frame fresh without retaining the whole scroll history.
+  const playingStreams = new Set();
+  for (const [frameId, elements] of Object.entries(t.elements)) {
+    if (!elements.some(el => el.isBlob && el.playing)) continue;
+    const stream = Object.values(t.items).filter(i => i.kind !== 'file' && i.frameId === Number(frameId))
+      .sort((a,b) => b.found - a.found)[0];
+    if (stream) playingStreams.add(stream);
+  }
+  let count = 0;
+  let changed = false;
+  for (const item of Object.values(t.items).sort((a,b) => b.last - a.last || b.found - a.found)) {
+    if (item.kind !== 'file' && playingStreams.has(item)) item.last = now;
+    const pinned = settings.keepPinned && item.pinned;
+    const expired = settings.expiry && !item.active && now - item.last >= settings.expiry * 60000;
+    if (!allowed(item) || (!pinned && (expired || ++count > settings.limit))) {
+      delete t.items[item.url];
+      changed = true;
+    }
+  }
+  if (changed) { save(); updateBadge(Number(id)); }
+}
+
+function addItem(id, item) {
+  const t = tabs[id];
+  if (!t) return;
   if (item.kind === 'file' && item.xhr) {
     const url = new URL(item.url);
     if (/[_-]\d+k[_-](?:\d+|init)\.m4[av]$/i.test(url.pathname) &&
         Object.values(t.items).some(other => other.kind === 'dash' &&
           other.frameId === item.frameId && new URL(other.url).origin === url.origin)) return;
   }
-  const existing = t.items[item.url];
-  if (existing) {
-    // A player can report an extensionless src before the response arrives.
-    if (item.source === 'network') {
-      Object.assign(existing, item, {
-        size: item.size || existing.size,
-        pageUrl: item.pageUrl || existing.pageUrl,
-      });
-      save();
-    }
-    return;
+  const old = t.items[item.url];
+  const now = Date.now();
+  const next = { found: now, ...old, ...item, last: now };
+  if (item.source === 'page' && old?.source === 'network') {
+    Object.assign(next, { kind: old.kind, mime: old.mime, source: old.source });
   }
-  t.items[item.url] = { ...item, found: Date.now() };
+  next.size = item.size || old?.size || 0;
+  const element = t.elements[item.frameId]?.find(el => el.src === item.url);
+  if (element) next.animated = element.animated;
+  if (item.source === 'network' && next.size) {
+    t.excluded = t.excluded.filter(url => url !== item.url);
+    if (next.size < settings.minSize * 1024) {
+      if (element) t.elements[item.frameId] = t.elements[item.frameId].filter(el => el !== element);
+      t.excluded = [...t.excluded.slice(-199), item.url];
+    }
+  }
+  if (!allowed(next) || t.excluded.includes(item.url)) {
+    delete t.items[item.url];
+  } else {
+    t.items[item.url] = next;
+    prune(id);
+  }
   save();
-  updateBadge(tabId);
+  if (!old || !t.items[item.url]) updateBadge(id);
 }
+
+function reportElements(id, sender, list) {
+  const t = tabs[id];
+  const frame = sender.frameId;
+  const previous = t.elements[frame] || [];
+  for (const el of list) {
+    if (!settings.animated && el.animated && !t.excluded.includes(el.src)) {
+      t.excluded = [...t.excluded.slice(-199), el.src];
+    }
+  }
+  const current = list.filter(el => allowed({ ...el, url: el.src }) && !t.excluded.includes(el.src));
+  t.elements[frame] = current.sort((a,b) => Number(b.recording > 0) - Number(a.recording > 0) ||
+    Number(b.visible) - Number(a.visible)).slice(0, settings.limit);
+  for (const item of Object.values(t.items)) {
+    if (item.frameId !== frame) continue;
+    const player = current.find(el => el.src === item.url);
+    const active = !!player?.playing;
+    if (active || item.active) item.last = Date.now();
+    item.active = active;
+    if (!settings.animated && list.some(el => el.animated && el.src === item.url)) delete t.items[item.url];
+  }
+  for (const el of [...t.elements[frame]].reverse()) {
+    if (!/^https?:/i.test(el.src)) continue;
+    const prior = previous.find(p => p.src === el.src);
+    if (prior && prior.visible === el.visible && prior.playing === el.playing) continue;
+    addItem(id, { url: el.src, frameId: frame, kind: classify(el.src, '') || 'file',
+      tag: el.tag, animated: el.animated, active: el.playing, pageUrl: sender.url, source: 'page' });
+  }
+  updateBadge(id);
+  save();
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === 'prune') ready.then(() => Object.keys(tabs).forEach(prune));
+});
+
+async function changeSettings(msg) {
+  const next = { ...settings, rules: { ...settings.rules } };
+  if (msg.host) {
+    if (msg.mode === 'inherit') delete next.rules[msg.host];
+    else if (['automatic','manual','blocked'].includes(msg.mode)) next.rules[msg.host] = msg.mode;
+  } else if (msg.key !== 'rules' && Object.hasOwn(defaults, msg.key)) {
+    next[msg.key] = msg.value;
+  }
+  await chrome.storage.local.set({ settings: next });
+  const old = settings;
+  settings = next;
+  if (old.resume && !next.resume) {
+    const all = await chrome.storage.local.get(null);
+    await chrome.storage.local.remove(Object.keys(all).filter(key => key.startsWith('position-')));
+  }
+  for (const [id,t] of Object.entries(tabs)) {
+    const mode = modeFor(t.host, next);
+    const changed = modeFor(t.host, old) !== mode;
+    if (changed) {
+      tabs[id] = fresh(t.host);
+      updateBadge(Number(id));
+    }
+    if (changed || ['audio','animated','minSize','limit'].includes(msg.key)) {
+      if (msg.key === 'minSize' || msg.key === 'animated') {
+        tabs[id].excluded = [];
+        for (const item of Object.values(tabs[id].items)) {
+          if (!allowed(item)) tabs[id].excluded.push(item.url);
+        }
+      }
+      syncPage(id);
+    }
+    prune(id);
+  }
+  save();
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
+    id: 'detect-video', title: 'Detect this video', contexts: ['video'], documentUrlPatterns: ['http://*/*','https://*/*'],
+  }));
+});
+chrome.contextMenus.onClicked.addListener((info, tab) => ready.then(() => {
+  const t = tabs[tab.id];
+  if (!t || modeFor(t.host, settings) === 'blocked' || info.menuItemId !== 'detect-video') return;
+  if (/^https?:/i.test(info.srcUrl)) {
+    addItem(tab.id, { url: info.srcUrl, frameId: info.frameId || 0, pageUrl: info.frameUrl || tab.url,
+      kind: classify(info.srcUrl, '') || 'file', source: 'context' });
+  } else if (!enabled(t)) {
+    t.until = Date.now() + 300000;
+    syncPage(tab.id);
+    save();
+  }
+}));
 
 // ---- classification -----------------------------------------------------
 function header(headers, name) {
@@ -92,7 +253,13 @@ function totalSize(details) {
 
 // ---- network watching (listeners registered synchronously) ---------------
 chrome.webRequest.onBeforeRequest.addListener(
-  d => { if (d.tabId >= 0) ready.then(() => resetTab(d.tabId)); },
+  d => { if (d.tabId >= 0) ready.then(() => {
+    const host = hostname(d.url);
+    const old = tabs[d.tabId];
+    tabs[d.tabId] = fresh(host, old?.host === host ? old.until : 0);
+    save();
+    updateBadge(d.tabId);
+  }); },
   { urls: ['<all_urls>'], types: ['main_frame'] }
 );
 
@@ -105,8 +272,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     const kind = classify(details.url, ct);
     if (!kind) return;
     const size = kind === 'file' ? totalSize(details) : 0;
-    if (kind === 'file' && size && size < MIN_FILE_SIZE) return;
-    ready.then(() => addItem(details.tabId, {
+    ready.then(() => enabled(tabs[details.tabId]) && addItem(details.tabId, {
       url: details.url,
       frameId: details.frameId,
       xhr: details.type === 'xmlhttprequest',
@@ -165,42 +331,64 @@ async function prepareHeaders(url, referer) {
 }
 
 // ---- messages -----------------------------------------------------------
+let changes = Promise.resolve();
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     await ready;
-    const tabId = sender.url === chrome.runtime.getURL('popup/popup.html') ? msg.tabId : sender.tab?.id;
-    switch (msg.type) {
-      case 'elements': {
-        // from content script: <video>/<audio> elements in one frame
-        const t = tabState(tabId);
-        t.elements[sender.frameId] = msg.list;
-        for (const el of msg.list) {
-          if (/^https?:/i.test(el.src)) {
-            const kind = classify(el.src, '') || 'file';
-            addItem(tabId, { url: el.src, frameId: sender.frameId, kind, mime: '', size: 0, pageUrl: sender.url || '', source: 'page' });
-          }
-        }
-        save();
-        return {};
-      }
-      case 'drm': {
-        const t = tabState(tabId);
-        t.drm = msg.keySystem || 'unknown';
+    const internal = sender.url?.startsWith(chrome.runtime.getURL(''));
+    const tabId = internal ? msg.tabId : sender.tab?.id;
+    if (!internal) {
+      if (!sender.tab || !['elements','drm','detectionStatus'].includes(msg.type)) return {};
+      tabs[tabId] ||= fresh(hostname(sender.tab.url || ''));
+      if (msg.type === 'detectionStatus') return { enabled: enabled(tabs[tabId]) };
+      if (!enabled(tabs[tabId])) return {};
+      if (msg.type === 'elements') reportElements(tabId, sender, msg.list);
+      else {
+        tabs[tabId].drm = msg.keySystem || 'unknown';
         save();
         updateBadge(tabId);
-        return {};
       }
-      case 'getTab':
-        return tabs[tabId] || { items: {}, elements: {}, drm: null };
-      case 'clear':
-        resetTab(tabId);
-        return {};
-      case 'prepare':
-        await prepareHeaders(msg.url, msg.referer);
-        return {};
-      default:
-        return {};
+      return {};
     }
+    if (msg.type === 'prepare') {
+      await prepareHeaders(msg.url, msg.referer);
+      return {};
+    }
+    if (msg.type === 'settings') {
+      changes = changes.catch(() => {}).then(() => changeSettings(msg));
+      await changes;
+      return {};
+    }
+    if (!tabs[tabId]) tabs[tabId] = fresh(hostname((await chrome.tabs.get(tabId)).url || ''));
+    const t = tabs[tabId];
+    const mode = modeFor(t.host, settings);
+    prune(tabId);
+    switch (msg.type) {
+      case 'getTab': {
+        const { host, until, elements, drm } = t;
+        const items = Object.fromEntries(Object.entries(t.items).map(([url, { last, ...item }]) => [url, item]));
+        const { rules, ...prefs } = settings;
+        const inherited = { ...rules };
+        delete inherited[host];
+        return { items, elements, drm, host, mode, until, prefs, inherited: modeFor(host, { ...settings, rules: inherited }), enabled: enabled(t), rule: rules[host] || 'inherit' };
+      }
+      case 'temporary':
+        if (mode !== 'manual') return {};
+        t.until = msg.duration === 'tab' ? -1 : msg.duration === 'five' ? Date.now() + 300000 : 0;
+        if (!t.until) pauseDetection(tabId);
+        else syncPage(tabId);
+        break;
+      case 'pin':
+        if (t.items[msg.url]) t.items[msg.url].pinned = !t.items[msg.url].pinned;
+        prune(tabId);
+        break;
+      case 'clear':
+        t.items = {};
+        updateBadge(tabId);
+        break;
+    }
+    save();
+    return {};
   })().then(sendResponse, e => sendResponse({ error: e.message }));
-  return true; // async response
+  return true;
 });
