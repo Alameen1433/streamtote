@@ -19,7 +19,7 @@ def build(target):
             "id": "media-grabber@personal.invalid",
             "strict_min_version": "140.0",
             "data_collection_permissions": {"required": ["none"]},
-        }}
+        }, "gecko_android": {"strict_min_version": "142.0"}}
 
     output = DIST / target
     output.mkdir(parents=True, exist_ok=True)

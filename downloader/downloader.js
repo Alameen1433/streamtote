@@ -1,4 +1,5 @@
-import { api } from '../lib/api.js';
+import { api, isFirefoxAndroid } from '../lib/api.js';
+import { openTemporary } from '../lib/temporary.js';
 import { RequestGate } from '../lib/rate-limit.js';
 import { readSettings } from '../lib/settings.js';
 import { fetchDash } from '../lib/dash.js';
@@ -13,14 +14,18 @@ const job = (await api.storage.session.get(jobId))[jobId];
 const ui = {
   title: $('title'), threads: $('threads'), format: $('format'),
   bar: $('bar'), stats: $('stats'), status: $('status'), log: $('log'),
-  stop: $('stop'), cancel: $('cancel'), again: $('again'),
+  stop: $('stop'), cancel: $('cancel'), again: $('again'), save: $('save'),
 };
 
 let controller;
 const active = new Set();
 const dash = job?.tracks[0]?.dashIndex !== undefined;
 const combined = dash || job?.tracks.length > 1;
+const direct = !!job?.ext;
+const android = await isFirefoxAndroid();
 const prefs = await readSettings();
+$('options').hidden = direct;
+ui.stop.hidden = direct;
 ui.threads.value = prefs.threads;
 ui.format.value = combined ? 'mp4' : prefs.format;
 let running = false;
@@ -50,9 +55,51 @@ async function prepareUrl(url) {
   if (result.error) throw new Error(result.error);
 }
 
+// Streams a direct file to disk where possible, otherwise into memory.
+async function fetchFile(url, signal) {
+  await prepareUrl(url);
+  const res = await fetch(url, { signal, credentials: 'include' });
+  if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+  const mime = (res.headers.get('content-type') || job.mime || '').split(';')[0];
+  if (/^text\/html/i.test(mime)) throw new Error('Received HTML instead of media');
+  const total = Number(res.headers.get('content-length')) || 0;
+  const file = await openTemporary(jobId);
+  const chunks = [];
+  let bytes = 0;
+  ui.bar.classList.toggle('live', !total);
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (file) await file.writer.write(value);
+      else chunks.push(value);
+      bytes += value.length;
+      ui.bar.value = total ? Math.min(100, Math.round(bytes / total * 100)) : 100;
+      ui.stats.textContent = [formatBytes(bytes), formatBytes(total)].filter(Boolean).join(' / ');
+    }
+    if (!bytes) throw new Error('Empty media response');
+    await file?.writer.close();
+  } catch (e) {
+    await file?.writer.abort().catch(() => {});
+    throw e;
+  }
+  // Slicing sets the type without reading the file into memory.
+  const stored = file && await file.handle.getFile();
+  return { parts: stored ? [stored.slice(0, stored.size, mime)] : chunks, mime, ext: job.ext };
+}
+
 async function saveFile(parts, mime, filename) {
   const blob = new Blob(parts, { type: mime });
   const url = URL.createObjectURL(blob);
+  if (android) {
+    // The URL must outlive Firefox's prompt. Keep the link for another attempt.
+    ui.save.href = url;
+    ui.save.download = filename;
+    ui.save.hidden = false;
+    ui.save.click();
+    return blob.size;
+  }
   ui.stop.disabled = ui.cancel.disabled = true;
   let onChanged;
   try {
@@ -122,15 +169,32 @@ async function runTrack(track, index, progress, gate) {
   finally { active.delete(current); }
 }
 
+async function finish(out, signal) {
+  signal.throwIfAborted();
+  const name = safeName(ui.title.value) + '.' + out.ext;
+  setStatus('Saving ' + name + '…');
+  const size = await saveFile(out.parts, out.mime, name);
+  log((android ? 'Sent to Firefox: ' : 'Saved ') + name + ' (' + formatBytes(size) + ')');
+  // Android gives extensions no way to confirm that the save completed.
+  setStatus(android ? 'Ready. Tap Download when Firefox asks, and keep this tab open until it finishes.' :
+    'Done. Saved ' + name + ' to your Downloads folder.', 'ok');
+}
+
 async function start() {
   setRunning(true);
+  URL.revokeObjectURL(ui.save.href);
+  ui.save.removeAttribute('href');
+  ui.save.hidden = true;
   ui.log.replaceChildren();
   ui.bar.value = 0;
   controller = new AbortController();
   const { signal } = controller;
+  // Screen timeout suspends the tab on phones. Unavailable locks are harmless.
+  const wakeLock = android ? await navigator.wakeLock?.request('screen').catch(() => null) : null;
   try {
-    setStatus("Reading playlist…");
     let tracks = job.tracks;
+    setStatus(direct ? 'Downloading…' : 'Reading playlist…');
+    if (direct) return await finish(await fetchFile(tracks[0].url, signal), signal);
     if (dash) {
       const { url, dashIndex } = tracks[0];
       await prepareUrl(url);
@@ -151,12 +215,7 @@ async function start() {
     ui.stop.disabled = true;
     setStatus('Preparing file…');
     const out = combined ? await combineMp4(files, signal) : files[0];
-    signal.throwIfAborted();
-    const name = safeName(ui.title.value) + '.' + out.ext;
-    setStatus('Saving ' + name + '…');
-    const size = await saveFile(out.parts, out.mime, name);
-    log('Saved ' + name + ' (' + formatBytes(size) + ')');
-    setStatus('Done. Saved ' + name + ' to your Downloads folder.', 'ok');
+    await finish(out, signal);
   } catch (e) {
     active.forEach(worker => worker.cancel());
     if (signal.aborted) setStatus('Cancelled. Nothing was saved.', 'error');
@@ -166,6 +225,7 @@ async function start() {
     log(e.message);
   } finally {
     controller = null;
+    wakeLock?.release().catch(() => {});
     setRunning(false);
   }
 }

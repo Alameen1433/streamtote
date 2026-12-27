@@ -4,7 +4,7 @@
 
 **Watch clean. Save anywhere.**
 
-Streamtote finds video and audio on the current page. Watch in a clean tab, download a file or save a stream as MP4. Playback and merging run locally in Chromium and Firefox desktop.
+Streamtote finds video and audio on the current page. Watch in a clean tab, download a file or save a stream as MP4. Playback and merging run locally in Chromium and Firefox, including Firefox for Android.
 
 ## What it does
 
@@ -33,8 +33,8 @@ Streamtote finds video and audio on the current page. Watch in a clean tab, down
 - **No DRM.** Widevine, PlayReady and FairPlay (EME) streams, and HLS `SAMPLE-AES` or vendor key formats, are detected and marked *Protected (DRM). This stream can't be saved.* There's no attempt to get around them, and recording is refused on protected players.
 - **DASH limits.** Live and multi-period DASH are unsupported. Manifests with ContentProtection are refused. MP4 export copies encoded samples, so codec support depends on the container and player.
 - **No site-specific adapters.** YouTube and similar sites, which split audio and video into ranged requests, aren't handled specially.
-- **Direct-file downloads don't send a Referer.** That's a limit of `chrome.downloads`, so a site that requires one may refuse. Use *Copy link* or *Record* in that case.
-- **Large HLS and DASH downloads live in memory** until they're saved. Several GB at once may be too much for the tab.
+- **Direct-file downloads don't send a Referer on desktop.** That's a limit of `chrome.downloads`, so a site that requires one may refuse. Use *Copy link* or *Record* in that case.
+- **Large HLS and DASH downloads live in memory** until they're saved. Several GB at once may be too much for the tab, and phones run out sooner.
 
 ## Build and install
 
@@ -43,7 +43,7 @@ Run `python3 build.py` from this folder. The script uses the Python standard lib
 | Target | Unpacked folder | Unsigned archive |
 |---|---|---|
 | Chromium 116+ | `dist/chromium/` | `dist/streamtote-chromium.zip` |
-| Firefox desktop 140+ | `dist/firefox/` | `dist/streamtote-firefox.zip` |
+| Firefox desktop 140+ and Android 142+ | `dist/firefox/` | `dist/streamtote-firefox.zip` |
 
 ### Chromium
 
@@ -54,6 +54,12 @@ Open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**.
 Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dist/firefox/manifest.json`. Click **Reload** on the add-on after rebuilding. Refresh any open video pages in either browser so the updated scripts run.
 
 Firefox removes temporary installations on restart. A permanent installation on standard Firefox requires Mozilla signing. The ZIP is unsigned and has not been submitted. See [temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) and [signing and distribution](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/).
+
+### Firefox for Android
+
+Android uses the same Firefox package. Open Streamtote from the Firefox menu under **Extensions**. For development, turn on **Remote debugging via USB** in Firefox Nightly's settings and run `npx web-ext run --target=firefox-android --source-dir dist/firefox --firefox-apk org.mozilla.fenix`.
+
+Firefox for Android does not support the `downloads` API, so every download opens the downloader page and ends with Firefox's own save prompt. **Save file** shows the prompt again if you dismiss it. Direct files stream to temporary browser storage, which is cleared when the downloader tab closes. Keep Firefox open while downloading because Android can suspend background tabs. The video context menu is unavailable.
 
 ## How to use
 
@@ -112,7 +118,8 @@ Nothing leaves your browser except requests to the sites the media comes from.
 ```
 manifest.json            Chromium source manifest
 build.py                 builds both unpacked folders and ZIPs
-lib/api.js               promise-based browser API selection
+lib/api.js               promise-based browser API selection, Android check
+lib/temporary.js         disk-backed storage for direct files on Android
 background.js            service worker: request watching, per-tab list, Referer rules
 content/main-hook.js     page-world hook that notices EME/DRM use
 content/content.js       lists <video>/<audio> elements, runs the Record fallback

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" type="image/png" href="../icons/icon32.png">
   <title>Download · Streamtote</title>
   <link rel="stylesheet" href="downloader.css">
@@ -10,7 +11,7 @@
   <main>
     <h1><img src="../icons/icon48.png" width="32" height="32" alt="">Streamtote</h1>
     <label>File name <input id="title" type="text" spellcheck="false"></label>
-    <div class="options">
+    <div id="options" class="options">
       <label>Parallel downloads
         <select id="threads">
           <option>1</option><option>2</option><option>4</option><option selected>6</option>
@@ -30,6 +31,7 @@
     <div class="buttons">
       <button id="stop" title="Stop now and save what has downloaded so far">Stop &amp; save</button>
       <button id="cancel" class="danger">Cancel</button>
+      <a id="save" class="primary" hidden>Save file</a>
       <button id="again" class="primary" hidden>Download again with these settings</button>
     </div>
     <p class="hint">Keep this tab open until the file is saved. Everything is downloaded and joined here in your browser.</p>

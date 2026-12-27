@@ -109,6 +109,13 @@ module.exports = async ({dir, output, root, run, resetLimit, checkLimit}) => {
         console.log(mode,file,'OK');
       }
     }
+    // Android sends direct files through the downloader page.
+    const job = {title:'paged',pageUrl:'http://localhost/',ext:'mp4',mime:'video/mp4',tracks:[{url:root+'/direct.mp4',label:'file'}]};
+    await prefs('browser.storage.session.set({"downloader-test":'+JSON.stringify(job)+'}).then(()=>browser.tabs.create({url:browser.runtime.getURL("downloader/downloader.html#downloader-test")})).then(()=>true)');
+    const paged = await until(async()=>JSON.parse(await prefs('browser.downloads.search({query:["paged"],state:"complete"}).then(JSON.stringify)'))[0]?.filename,'paged download');
+    assert(fs.readFileSync(paged).equals(fs.readFileSync(dir+'/direct.mp4')));
+    await send('browsingContext.close',{context:await find('downloader')});
+    console.log('Direct file through downloader OK');
     await prefs('browser.runtime.sendMessage({type:"settings",host:"127.0.0.1",mode:"blocked"}).then(()=>true)');
     assert.equal((await state()).enabled,false);
     assert.equal(Object.keys((await state()).items).length,0);

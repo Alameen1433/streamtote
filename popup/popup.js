@@ -1,4 +1,4 @@
-import { api } from '../lib/api.js';
+import { api, isFirefoxAndroid } from '../lib/api.js';
 import { qualityIndex } from '../lib/settings.js';
 import { mediaJob, watch, download } from '../lib/actions.js';
 import { fetchDash } from '../lib/dash.js';
@@ -8,6 +8,7 @@ import {
 } from '../lib/util.js';
 
 const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+document.documentElement.classList.toggle('android', await isFirefoxAndroid());
 const listEl = document.getElementById('list');
 const bannerEl = document.getElementById('banner');
 
@@ -44,7 +45,8 @@ function siteControls() {
     !manual ? '' : state.enabled ?
       (state.until < 0 ? 'Detecting on this tab until you pause or leave this site.' :
        'Detecting on this tab for up to ' + left + ' more min. Replay the video if needed.') :
-      'Detection paused. Right-click a direct video to detect it, or enable this tab and replay the video.';
+      api.contextMenus ? 'Detection paused. Right-click a direct video to detect it, or enable this tab and replay the video.' :
+        'Detection paused. Enable this tab and replay the video.';
   $('temporary').hidden = !manual;
   for (const button of document.querySelectorAll('[data-duration]')) {
     button.hidden = (button.dataset.duration === 'stop') !== state.enabled;

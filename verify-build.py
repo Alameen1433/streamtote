@@ -33,7 +33,8 @@ def verify(target, version):
         if target == "firefox":
             require(background.get("scripts") == ["background.js"] and
                     "service_worker" not in background and
-                    manifest["browser_specific_settings"]["gecko"]["id"],
+                    manifest["browser_specific_settings"]["gecko"]["id"] and
+                    manifest["browser_specific_settings"]["gecko_android"]["strict_min_version"],
                     "Invalid Firefox background or extension ID")
         else:
             require(background.get("service_worker") == "background.js" and

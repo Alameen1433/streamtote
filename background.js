@@ -1,4 +1,5 @@
 import { api } from './lib/api.js';
+import { removeTemporary } from './lib/temporary.js';
 import { defaults, readSettings, hostname, modeFor } from './lib/settings.js';
 // Service worker: watches network traffic for media, keeps a per-tab list,
 // and sets Referer/Origin headers for the extension's own fetches so that
@@ -205,14 +206,15 @@ async function changeSettings(msg) {
   save();
 }
 
-api.runtime.onInstalled.addListener(() => {
+// Firefox for Android has no context menus.
+if (api.contextMenus) api.runtime.onInstalled.addListener(() => {
   const create = () => api.contextMenus.create({
     id: 'detect-video', title: 'Detect this video', contexts: ['video'], documentUrlPatterns: ['http://*/*','https://*/*'],
   });
   if (globalThis.browser) api.contextMenus.removeAll().then(create);
   else api.contextMenus.removeAll(create);
 });
-api.contextMenus.onClicked.addListener((info, tab) => ready.then(() => {
+api.contextMenus?.onClicked.addListener((info, tab) => ready.then(() => {
   const t = tabs[tab.id];
   if (!t || modeFor(t.host, settings) === 'blocked' || info.menuItemId !== 'detect-video') return;
   if (/^https?:/i.test(info.srcUrl)) {
@@ -296,7 +298,10 @@ api.tabs.onRemoved.addListener(tabId => ready.then(async () => {
   save();
   const key = 'media-tab-' + tabId;
   const id = (await api.storage.session.get(key))[key];
-  if (id) await api.storage.session.remove([key, id]);
+  if (id) {
+    await api.storage.session.remove([key, id]);
+    if (id.startsWith('downloader-')) await removeTemporary(id).catch(() => {});
+  }
 }));
 
 // ---- Referer/Origin for our own requests --------------------------------
