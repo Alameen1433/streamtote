@@ -15,8 +15,8 @@ def build(target):
         background = manifest["background"]
         background["scripts"] = [background.pop("service_worker")]
         manifest["browser_specific_settings"] = {"gecko": {
-            # Keep the original add-on ID so existing Firefox profiles retain their settings.
-            "id": "media-grabber@personal.invalid",
+            # Never change this ID once published. Firefox ties settings and updates to it.
+            "id": "streamtote@personal.invalid",
             "strict_min_version": "140.0",
             "data_collection_permissions": {"required": ["none"]},
         }, "gecko_android": {"strict_min_version": "142.0"}}

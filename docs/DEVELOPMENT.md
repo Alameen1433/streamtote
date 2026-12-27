@@ -39,7 +39,7 @@ lib/settings.js          preferences, hostname matching and quality selection
 player/                  standalone Watch tab
 lib/actions.js           shared Watch and Download actions
 vendor/shaka-player.ui.js  Shaka Player 5.4.0 (Apache-2.0, see vendor/shaka-LICENSE)
-vendor/shaka-controls.css  Shaka controls with the remote font removed
+vendor/shaka-controls.css  Shaka controls, unmodified (the player page blocks its remote font)
 downloader/              HLS and DASH download page (progress, stop, save)
 lib/dash.js              on-demand DASH parser
 lib/mp4.js               joins encoded video and audio

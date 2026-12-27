@@ -89,6 +89,9 @@ module.exports = async ({dir, output, root, run, resetLimit, checkLimit}) => {
             if (typeof status==='string') throw Error(status);
             return status;
           },'Watch '+file);
+          if (file==='direct.webm') assert.equal(await evaluate(player,
+            'new Promise(done=>{document.addEventListener("securitypolicyviolation",e=>done(e.effectiveDirective),{once:true});document.fonts.load("12px Roboto").catch(()=>{});setTimeout(()=>done("allowed"),3000)})'),
+          'font-src','Player fetched a remote font');
           await send('browsingContext.close',{context:player});
         } else {
           const saved = await until(async()=>{
