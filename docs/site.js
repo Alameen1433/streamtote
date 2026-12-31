@@ -19,7 +19,13 @@ if (/Firefox/.test(navigator.userAgent)) {
 updateInstall();
 browser.onchange = updateInstall;
 for (const button of document.querySelectorAll('button.install')) {
-  button.onclick = () => dialog.showModal();
+  button.onclick = () => {
+    if (button.dataset.browser) {
+      browser.value = button.dataset.browser;
+      updateInstall();
+    }
+    dialog.showModal();
+  };
 }
 
 const preview = document.querySelector('.movie video');

@@ -40,7 +40,10 @@ footer a:hover { color: #75b6ff }
 h1,h2,h3 { margin: 0; line-height: 1.06; letter-spacing: -.065em }
 h1 { font-size: min(6.25vw,85px); line-height: .99; text-shadow: 0 6px 28px #00143540 }
 .intro p { max-width: 22em; font-size: clamp(18px,1.45vw,21px); letter-spacing: -.02em; color: #e5ebfa; margin: 28px 0 34px }
-.intro .install { margin: 0; box-shadow: inset 0 2px 2px #ffffff80, 0 6px 30px #006eff66 }
+.downloads { display: flex; align-items: center; flex-wrap: wrap; gap: 14px }
+.downloads .install { margin: 0; height: 60px; padding: 0 16px; background: #0a162950; border: 1px solid #ffffff70; border-radius: 6px; box-shadow: none }
+.downloads .install:hover { background: #ffffff25 }
+.downloads a:hover { filter: brightness(1.1) }
 .install { background: linear-gradient(#288aff,#1055e9); color: white; padding: 15px 26px; border-radius: 40px; font-weight: bold; width: fit-content; margin: auto; box-shadow: inset 0 1px 2px #ffffff80,0 5px 15px #0056ff30 }
 .install:hover { filter: brightness(.92) }
 small { display: block; margin-top: 16px; color: #d3def1 }
@@ -140,7 +143,7 @@ dialog p a { display: inline; text-decoration: underline }
   .intro { text-align: center }
   h1 { font-size: min(12.2vw,76px) }
   .intro p { max-width: 355px; font-size: 17px; margin: 20px auto 24px }
-  .intro .install { margin: auto }
+  .downloads { justify-content: center }
   .player { width: min(100%,490px); padding: 5px; border-radius: 23px }
   .sample { top: calc(100% + 6px); right: 2% }
   .hero::before { background-position: 35% center }
@@ -170,4 +173,10 @@ footer span a { display: inline; text-decoration: underline }
 @media(max-height:500px) {
   #cinema { width: min(96vw, 120dvh) }
   #cinema video { max-height: calc(98dvh - 150px) }
+}
+@media(max-width:460px), (min-width:801px) and (max-width:900px) {
+  .downloads { gap: 8px }
+  .downloads img { width: 138px; height: auto }
+  .downloads .install { height: 48px; font-size: 13px; padding: 0 10px }
+  .downloads svg { display: none }
 }
