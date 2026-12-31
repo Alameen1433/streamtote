@@ -86,3 +86,20 @@ git push origin "v$version"
 The **Release** workflow accepts stable `vX.Y.Z` tags matching the manifest. It reruns CI, verifies the tested archives, then publishes a GitHub release with generated notes, both ZIPs and SHA-256 checksums. Browser store submission and signing remain manual.
 
 For a rehearsal, choose **Actions → Release → Run workflow** on the desired branch. Manual runs test the packages and artifact handoff and skip publication.
+
+## Website demo
+
+Run `node demo-server.mjs` from the repository root and open
+[the local demo](http://127.0.0.1:4175/). Click the tilted preview, switch
+formats, then open Streamtote. The preview is a separate short WebM and may
+also appear in All detected.
+
+- MP4 and WebM play directly. HLS and DASH share fragmented MP4 tracks under
+  `docs/media/streams`, with separate audio and 360p, 480p and 720p video.
+- Live serves a rolling eight-segment window of the 480p transport stream.
+  Choose Download in Streamtote, wait for new segments and use Stop & save.
+- GitHub Pages can serve `docs/` directly. On static hosts the website simulates
+  the rolling playlist inside Shaka Player. Extension requests still receive
+  the complete on-demand playlist. Use the local server for live recording.
+- The site loads the bundled Shaka Player only for streaming formats.
+  Keep `docs/vendor/shaka-player.ui.js` and its license in sync with `vendor/`.

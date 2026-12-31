@@ -2,6 +2,7 @@
 
 # Streamtote
 
+[![Get Streamtote for Firefox](https://img.shields.io/badge/Firefox-Add--ons-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/streamtote-video-downloader/)
 [![CI](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml/badge.svg)](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Alameen1433/streamtote)](https://github.com/Alameen1433/streamtote/releases/latest)
 [![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -23,15 +24,15 @@ Streamtote finds the video and audio on a page, plays it in a clean tab, and sav
 
 ## Install
 
-Download the ZIP for your browser from the [latest release](https://github.com/Alameen1433/streamtote/releases/latest) and extract it. The packages are unsigned and not yet in any browser store.
+### Firefox
 
-| Browser | Package | How to load it |
-|---|---|---|
-| Chrome, Edge, Brave and other Chromium 116+ | `streamtote-chromium.zip` | Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the extracted folder |
-| Firefox desktop 140+ | `streamtote-firefox.zip` | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `manifest.json` |
-| Firefox for Android 142+ | `streamtote-firefox.zip` | Needs a development setup for now. See [Firefox for Android](docs/DEVELOPMENT.md#firefox-for-android) |
+[Install Streamtote from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/streamtote-video-downloader/) on Firefox desktop 140+ or Firefox for Android 142+.
 
-Firefox removes temporary add-ons when it restarts. A permanent install on standard Firefox needs a version signed by Mozilla.
+### Chrome, Edge, Brave and other Chromium browsers (116+)
+
+1. [Download the Chromium ZIP](https://github.com/Alameen1433/streamtote/releases/latest/download/streamtote-chromium.zip) and extract it.
+2. Open your browser’s extensions page (`chrome://extensions` in Chrome) and enable **Developer mode**.
+3. Choose **Load unpacked** and select the extracted folder.
 
 To build it yourself, see [Development](docs/DEVELOPMENT.md).
 

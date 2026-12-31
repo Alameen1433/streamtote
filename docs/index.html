@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Streamtote — Video downloader & player</title>
+  <meta name="description" content="Find, watch and save video in Chromium and Firefox. Streamtote runs locally in your browser, with no account or tracking.">
+  <link rel="icon" href="media/icon.png">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <header>
+        <strong><img src="media/icon.png" alt="" width="34" height="34">Streamtote</strong>
+        <nav><a href="#guide">How it works</a><a href="#faq">FAQ</a></nav>
+        <a class="github" href="https://github.com/Alameen1433/streamtote">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.3c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.7-1.4-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.4 3.5 1.1.1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 5.6 8a4.4 4.4 0 0 1 .1-3.2s1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2a4.7 4.7 0 0 1 1.3 3.3c0 4.6-2.8 5.6-5.5 5.9.5.4.8 1.2.8 2.3v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 0"/></svg>GitHub ↗</a>
+      </header>
+      <div class="stage">
+      <div class="intro">
+        <h1>Watch clean.<br>Save anywhere.</h1>
+        <p>Find videos as you browse. Watch in a clean tab or save them to your device, right from your browser.</p>
+        <button class="install"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="arrow" d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Get Streamtote</button>
+        <small>Free for Chromium and Firefox</small>
+      </div>
+      <div class="player">
+        <div class="movie">
+          <video muted loop playsinline preload="none" poster="media/shaka.webp" src="media/shaka-preview.webm" aria-hidden="true"></video>
+          <button id="play" aria-label="Play full demo" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3v18l15-9Z"/></svg></button>
+        </div>
+        <div class="sample">
+          <img src="media/icon.png" alt="">
+          <div>Shaka Player Demo<span>WebM &nbsp;·&nbsp; 720p &nbsp;·&nbsp; 6:12</span></div>
+          <a download="Shaka Player Demo.webm" href="media/shaka-demo.webm"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#arrow"/></svg>Save video</a>
+        </div>
+      </div>
+      </div>
+    </section>
+    <section id="guide">
+      <h2>How it works</h2>
+      <ol>
+        <li><h3>Start playback</h3><br>Play a video on the page. Streamtote looks for direct files and streams as the player loads them.</li>
+        <li><h3>Pick your video</h3><br>Open Streamtote in the toolbar. Choose a quality when available, then select Watch or Download.</li>
+        <li><h3>Watch or save</h3><br>Watch in a separate tab with captions and speed controls. For downloads, keep the download tab open until your file is ready.</li>
+      </ol>
+    </section>
+    <section id="faq">
+      <h2>FAQ</h2>
+      <details><summary>Which formats can I save?</summary>Save direct files such as MP4 and WebM, or combine supported HLS and on-demand DASH streams into MP4. For live HLS, choose Stop &amp; save when you’re done.</details>
+      <details><summary>What if a video doesn’t appear?</summary>Check that detection is enabled for the site, then reload and play the video. For unprotected playback, try Record under Players on this page to save a WebM in real time.</details>
+      <details><summary>Does Streamtote track what I watch?</summary>No. Detection and processing happen in your browser. You can set individual sites to manual detection or block detection entirely.</details>
+      <details><summary>Can I download protected videos?</summary>Streamtote doesn’t bypass DRM. Only save media you have permission to download.</details>
+      <button class="install">Get Streamtote</button>
+    </section>
+  </main>
+  <footer><a href="https://github.com/Alameen1433/streamtote">Streamtote on GitHub ↗</a><a href="https://images.unsplash.com/photo-1506905925346-21bda4d32df4">Photo via Unsplash ↗</a><span>Includes footage from <a href="https://peach.blender.org/about/">Big Buck Bunny</a> © 2008 Blender Foundation / <a href="https://www.bigbuckbunny.org/">www.bigbuckbunny.org</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span></footer>
+  <dialog id="install" aria-labelledby="title">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2 id="title">Get Streamtote</h2>
+    <label>Browser
+      <select><option value="chromium">Chrome, Edge, Brave and Chromium 116+</option><option value="firefox">Firefox desktop 140+</option><option value="android">Firefox for Android 142+</option></select>
+    </label>
+    <p id="chromium">Extract the ZIP. Open your browser’s extensions page (in Chrome, <code>chrome://extensions</code>). Enable <b>Developer mode</b>, choose <b>Load unpacked</b> and select the extracted folder.</p>
+    <p id="firefox" hidden>Install the signed extension from Firefox Add-ons.</p>
+    <p id="android" hidden>Open Firefox Add-ons in Firefox for Android to install Streamtote.</p>
+    <a class="install" id="install-link">Download ZIP</a>
+  </dialog>
+  <dialog id="cinema" aria-label="Shaka Player Demo">
+    <form method="dialog"><strong>Shaka Player Demo</strong><button aria-label="Close video">×</button></form>
+    <video controls playsinline preload="none" aria-label="Shaka Player Demo"></video>
+    <div class="formats" role="group" aria-label="Playback format">
+      <button data-format="mp4">MP4</button>
+      <button data-format="webm" aria-pressed="true">WebM</button>
+      <button data-format="hls">HLS</button>
+      <button data-format="dash">DASH</button>
+      <button data-format="live">Live</button>
+    </div>
+    <div class="options">
+      <span role="status"></span>
+      <select hidden aria-label="Playback quality"></select>
+    </div>
+  </dialog>
+</body>
+</html>
