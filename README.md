@@ -2,7 +2,6 @@
 
 # Streamtote
 
-[![Get Streamtote for Firefox](https://img.shields.io/badge/Firefox-Add--ons-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/streamtote-video-downloader/)
 [![CI](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml/badge.svg)](https://github.com/Alameen1433/streamtote/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Alameen1433/streamtote)](https://github.com/Alameen1433/streamtote/releases/latest)
 [![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -11,7 +10,11 @@
 
 Streamtote finds the video and audio on a page, plays it in a clean tab, and saves it as a file. It works in Chromium browsers, Firefox and Firefox for Android. Everything runs in your browser, with no account and no tracking.
 
-<img src="docs/popup.png" alt="Streamtote popup listing detected MP4, HLS and DASH videos with Download and Watch buttons" width="300">
+<a href="https://addons.mozilla.org/firefox/addon/streamtote-video-downloader/"><img src="docs/firefox.svg" width="240" alt="Get Streamtote for Firefox"></a>
+
+<img src="docs/screenshots/watch.png" width="820" alt="Streamtote Watch tab with playback controls and a Download button">
+
+<sub>Video frame from <a href="https://peach.blender.org/about/">Big Buck Bunny</a> © 2008 Blender Foundation / www.bigbuckbunny.org · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></sub>
 
 ## Features
 
@@ -43,9 +46,17 @@ To build it yourself, see [Development](docs/DEVELOPMENT.md).
 3. Choose a quality if one is offered, then **Download** or **Watch**.
 4. If a download tab opens, keep it open until the file is saved.
 
+<img src="docs/screenshots/detect.png" width="380" alt="Streamtote popup with three HLS quality options, two WebM files and Watch and Download buttons">
+
 If nothing useful appears, use **Record** under *Players on this page*. It captures playback in real time and saves a `.webm`.
 
 **On Android**, Firefox asks you to confirm each save. **Save file** shows that prompt again if you dismiss it. Keep Firefox open while downloading, because Android can suspend background tabs.
+
+### Record a live stream
+
+Choose **Download** on a live HLS stream. The download tab shows the number of segments recorded, file size and elapsed time. Choose **Stop & save** to keep the recording.
+
+<img src="docs/screenshots/record.png" width="700" alt="Live HLS recording in progress with the Stop and save button">
 
 ## Settings
 
@@ -56,6 +67,8 @@ Open the sliders button in the popup. Changes save locally. A site rule covers t
 - **Blocked** clears detected media and prevents new detections until the rule changes. This controls the extension, not the site's network traffic.
 
 Where the browser offers its video context menu, **Detect this video** adds just the direct URL on Manual sites. For a blob player, this starts a five-minute detection window on a paused Manual tab. A blob URL alone does not identify a playlist. Use **Pause detection** to keep existing results without collecting more.
+
+<img src="docs/screenshots/sites.png" width="760" alt="Website rules with automatic detection by default and manual detection for selected sites">
 
 **Current** shows visible players and associated media. The association between a blob player and the newest stream in its frame is approximate. **All detected** shows recent results. By default, up to 50 unpinned items stay in a tab and inactive items expire after five minutes. **Pin** protects an item until you clear the list or navigate. Pausing detection preserves items subject to expiry. Thumbnails use a video frame when available or the page's poster image.
 
